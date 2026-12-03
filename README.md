@@ -17,7 +17,7 @@ The **Angular skin** for the third-generation Web API front end of Cube (NewLife
 - Shared npm core: uses `@newlifex/cube` for API, page logic, field mapping and auth; the framework-agnostic core is shared by all Cube skins.
 - Skin switching: Cube auto-discovers referenced skin packages; switch with the `SpaSkin` setting.
 - Feature parity with Cube.Vue / Cube.React: sign-in (captcha, MFA, tenant, OAuth), registration, password recovery, account activation, workbench, account center (profile/security), tree tables, column settings, import/export, developer actions, menu search, multi-tab navigation, theming and UI language.
-- Two test layers: Vitest for utility modules, Playwright for sign-in, navigation, entity CRUD, config pages, permissions, account center and list enhancements.
+- Two test layers: the Node.js built-in test runner (`node --test`) for utility modules, Playwright for sign-in, navigation, entity lists/forms, tree tables, config pages, menus/theming/language, account center and the AI assistant panel.
 
 ## Documentation
 
