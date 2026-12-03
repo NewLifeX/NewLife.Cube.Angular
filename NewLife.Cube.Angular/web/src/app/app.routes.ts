@@ -23,6 +23,21 @@ export const routes: Routes = [
         data: { title: '首页' },
       },
       {
+        path: 'profile',
+        loadComponent: () => import('./pages/account/profile.component').then(m => m.ProfileComponent),
+        data: { title: '个人资料' },
+      },
+      {
+        path: 'profile/security',
+        loadComponent: () => import('./pages/account/security.component').then(m => m.SecurityComponent),
+        data: { title: '安全设置' },
+      },
+      {
+        path: 'error/:status',
+        loadComponent: () => import('./pages/error/error.component').then(m => m.ErrorPageComponent),
+        data: { title: '错误' },
+      },
+      {
         path: '**',
         loadComponent: () => import('./pages/dynamic/dynamic-page.component').then(m => m.DynamicPageComponent),
         data: { title: '动态页面' },
