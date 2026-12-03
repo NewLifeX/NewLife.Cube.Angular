@@ -225,8 +225,15 @@ const TABS_KEY = 'cube.angular.tabs';
         color: #fff;
         font-weight: 600;
         font-size: 15px;
+        padding: 0 12px;
         white-space: nowrap;
         overflow: hidden;
+      }
+      .brand > span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .brand-logo {
         width: 24px;

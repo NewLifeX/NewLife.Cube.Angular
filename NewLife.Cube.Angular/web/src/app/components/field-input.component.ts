@@ -67,7 +67,7 @@ interface SelectOption {
         <div class="field-timespan">
           @for (part of spanPartsList; track part.key) {
             <nz-input-number
-              [ngModel]="part.value"
+              [ngModel]="part.value ?? null"
               (ngModelChange)="onSpanChange(part.key, $event)"
               [nzMin]="0"
               [nzMax]="part.max"
@@ -81,11 +81,11 @@ interface SelectOption {
         <nz-switch [ngModel]="!!value" (ngModelChange)="valueChange.emit($event)"></nz-switch>
       }
       @case ('number') {
-        <nz-input-number [ngModel]="value" (ngModelChange)="valueChange.emit($event)"
+        <nz-input-number [ngModel]="value ?? null" (ngModelChange)="valueChange.emit($event)"
           [nzPlaceHolder]="'请输入' + label" style="width: 100%"></nz-input-number>
       }
       @case ('mapInput') {
-        <nz-input-number [ngModel]="value" (ngModelChange)="valueChange.emit($event)"
+        <nz-input-number [ngModel]="value ?? null" (ngModelChange)="valueChange.emit($event)"
           [nzPlaceHolder]="'请输入' + label" style="width: 100%"></nz-input-number>
       }
       @case ('date') {

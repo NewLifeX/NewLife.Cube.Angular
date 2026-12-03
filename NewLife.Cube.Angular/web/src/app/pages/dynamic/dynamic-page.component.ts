@@ -294,7 +294,7 @@ const DEVELOP_ACTIONS = [
     </nz-table>
     }
 
-    <nz-modal [(nzVisible)]="formVisible" [nzTitle]="isEdit ? '编辑' : '新增'" nzWidth="680"
+    <nz-modal [(nzVisible)]="formVisible" [nzTitle]="isEdit ? '编辑' : '新增'"     [nzWidth]="680"
       [nzBodyStyle]="{ 'max-height': '65vh', 'overflow-y': 'auto' }"
       (nzOnCancel)="closeForm()" (nzOnOk)="handleFormSubmit()" [nzOkLoading]="submitLoading">
       <ng-container *nzModalContent>
@@ -315,7 +315,7 @@ const DEVELOP_ACTIONS = [
       </ng-container>
     </nz-modal>
 
-    <nz-modal [(nzVisible)]="detailVisible" nzTitle="详情" nzWidth="680" [nzFooter]="null" (nzOnCancel)="closeDetail()">
+    <nz-modal [(nzVisible)]="detailVisible" nzTitle="详情" [nzWidth]="680" [nzFooter]="null" (nzOnCancel)="closeDetail()">
       <ng-container *nzModalContent>
         <nz-descriptions nzBordered [nzColumn]="1">
           @for (field of detailFields; track field.name) {
@@ -561,7 +561,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   }
 
   private applyColumns() {
-    this.displayFields = applyColumnPrefs(this.allListFields, this.columnPrefs);
+    this.displayFields = applyColumnPrefs(this.allListFields, this.columnPrefs).filter((field) => field.visible !== false);
   }
 
   async onColumnPrefsChange(prefs: ColumnPrefs) {

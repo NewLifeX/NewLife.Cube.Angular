@@ -92,11 +92,11 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
         }
 
         @if (view?.kpis?.length) {
-          <div nz-row [nzGutter]="16" style="margin-bottom: 16px">
+          <div nz-row [nzGutter]="[16, 16]" style="margin-bottom: 16px">
             @for (kpi of view!.kpis; track kpi.name) {
               <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="6">
                 <nz-card class="kpi" [nzHoverable]="!!kpi.url" (click)="openKpi(kpi.url)">
-                  <nz-statistic [nzTitle]="kpi.label" [nzValue]="kpi.value"></nz-statistic>
+                  <nz-statistic [nzTitle]="kpi.label" [nzValue]="kpi.value || '-'"></nz-statistic>
                   @if (kpi.trend) {
                     <p class="kpi-trend">{{ kpi.trend }}</p>
                   }
@@ -107,12 +107,12 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
         }
 
         @if (visibleWidgets.length) {
-          <div nz-row [nzGutter]="16">
+          <div nz-row [nzGutter]="[16, 16]">
             @for (widget of visibleWidgets; track widget.name) {
               <div
                 nz-col
                 [nzXs]="24"
-                [nzMd]="widget.cols"
+                [nzMd]="widget.cols * 2"
                 [attr.draggable]="layoutEditing"
                 (dragstart)="onDragStart(widget.name)"
                 (dragover)="$event.preventDefault()"
@@ -253,7 +253,7 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
       }
       .banner-sub {
         margin: 4px 0 0;
-        color: rgba(0, 0, 0, 0.45);
+        color: var(--cube-text-secondary);
         font-size: 13px;
       }
       .kpi {
@@ -263,7 +263,7 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
     .widget-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .kpi-trend {
         margin: 4px 0 0;
-        color: rgba(0, 0, 0, 0.45);
+        color: var(--cube-text-secondary);
         font-size: 12px;
       }
       .monitor-chart {
@@ -274,7 +274,7 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
         display: flex;
         gap: 16px;
         font-size: 12px;
-        color: rgba(0, 0, 0, 0.45);
+        color: var(--cube-text-secondary);
       }
       .profile-head {
         display: flex;
@@ -310,7 +310,7 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
       .list-title {
         margin-bottom: 4px;
         font-size: 12px;
-        color: rgba(0, 0, 0, 0.45);
+        color: var(--cube-text-secondary);
       }
       .plain-list {
         margin: 0;
@@ -323,10 +323,10 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
         gap: 8px;
         padding: 4px 0;
         font-size: 13px;
-        border-bottom: 1px dashed rgba(0, 0, 0, 0.06);
+        border-bottom: 1px dashed var(--cube-border);
       }
       .muted {
-        color: rgba(0, 0, 0, 0.45);
+        color: var(--cube-text-secondary);
       }
     `,
   ],

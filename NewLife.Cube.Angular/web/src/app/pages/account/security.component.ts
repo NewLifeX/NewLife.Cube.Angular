@@ -191,7 +191,7 @@ import { validateChangePassword, type PasswordSecurity } from '../../utils/passw
       </div>
     </nz-spin>
 
-    <nz-modal [(nzVisible)]="mfaSetupVisible" nzTitle="启用二步验证" [nzFooter]="null" nzWidth="520">
+    <nz-modal [(nzVisible)]="mfaSetupVisible" nzTitle="启用二步验证" [nzFooter]="null" [nzWidth]="520">
       <ng-container *nzModalContent>
         <nz-alert nzType="info" nzMessage="使用 Authenticator App 扫描或手动录入密钥后，输入第一个验证码完成启用" nzShowIcon style="margin-bottom: 12px"></nz-alert>
         @if (mfaQrCodeUri) {
@@ -207,7 +207,7 @@ import { validateChangePassword, type PasswordSecurity } from '../../utils/passw
       </ng-container>
     </nz-modal>
 
-    <nz-modal [(nzVisible)]="mfaDisableVisible" nzTitle="禁用二步验证" [nzOkLoading]="mfaDisabling" (nzOnOk)="disableMfa()" nzWidth="440">
+    <nz-modal [(nzVisible)]="mfaDisableVisible" nzTitle="禁用二步验证" [nzOkLoading]="mfaDisabling" (nzOnOk)="disableMfa()" [nzWidth]="440">
       <ng-container *nzModalContent>
         <p class="muted">请输入当前验证码确认禁用</p>
         <input nz-input [(ngModel)]="mfaCode" name="mfaDisableCode" placeholder="请输入当前验证码" />

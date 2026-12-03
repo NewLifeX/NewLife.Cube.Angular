@@ -12,7 +12,7 @@ import { searchMenus, type MenuSearchResult } from '../utils/menu-search';
   standalone: true,
   imports: [CommonModule, FormsModule, NzModalModule, NzInputModule],
   template: `
-    <nz-modal [(nzVisible)]="visible" nzTitle="搜索菜单" [nzFooter]="null" nzWidth="560" (nzOnCancel)="close()">
+    <nz-modal [(nzVisible)]="visible" nzTitle="搜索菜单" [nzFooter]="null" [nzWidth]="560" (nzOnCancel)="close()">
       <ng-container *nzModalContent>
         <input
           #searchInput

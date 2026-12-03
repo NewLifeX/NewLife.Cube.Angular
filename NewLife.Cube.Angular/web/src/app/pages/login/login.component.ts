@@ -149,7 +149,7 @@ import {
                 </form>
               </nz-tab>
             }
-          </nz-tabset>>
+          </nz-tabset>
         }
 
         @if (oauthProviders.length) {
@@ -197,7 +197,7 @@ import {
       [nzOkLoading]="mfaLoading"
       (nzOnOk)="submitMfa()"
       [nzMaskClosable]="false"
-      nzWidth="440">
+      [nzWidth]="440">
       <ng-container *nzModalContent>
         @if (mfaError) {
           <nz-alert nzType="error" [nzMessage]="mfaError" nzShowIcon class="login-alert"></nz-alert>
@@ -298,13 +298,18 @@ import {
         font-weight: 600;
       }
       .oauth-name {
-        max-width: 64px;
+        max-width: 96px;
         margin-top: 4px;
         font-size: 12px;
+        line-height: 1.3;
         text-align: center;
         overflow: hidden;
         text-overflow: ellipsis;
-        white-space: nowrap;
+        white-space: normal;
+        word-break: break-all;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
       }
       .login-link {
         text-align: center;
