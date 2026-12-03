@@ -7,8 +7,8 @@
     "unlink:local": "pnpm unlink @newlifex/cube && pnpm install",
     "ng": "ng",
     "dev": "ng serve",
-    "build": "ng build --output-path ../wwwroot",
-    "test:unit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/register.test.ts tests/forgot-password.test.ts",
+    "build": "ng build",
+    "test:unit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/*.test.ts\"",
     "watch": "ng build --watch --configuration development"
   },
   "dependencies": {
@@ -20,12 +20,13 @@
     "@angular/platform-browser": "^19.2.0",
     "@angular/platform-browser-dynamic": "^19.2.0",
     "@angular/router": "^19.2.0",
+    "@ant-design/icons-angular": "^19.0.0",
+    "@newlifex/cube": "0.2.0",
+    "echarts": "^5.6.0",
     "ng-zorro-antd": "^19.1.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.8.0",
-    "zone.js": "~0.15.0",
-    "@newlifex/cube": "0.2.0",
-    "echarts": "^5.6.0"
+    "zone.js": "~0.15.0"
   },
   "devDependencies": {
     "@angular/build": "^19.2.0",

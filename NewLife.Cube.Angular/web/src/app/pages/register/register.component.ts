@@ -26,6 +26,7 @@ import {
   type RegisterFormInput,
   type RegisterMode,
 } from '../../utils/register';
+import { saveTenant } from '../../utils/auth';
 
 type NoticeType = 'success' | 'info' | 'warning' | 'error';
 
@@ -459,6 +460,8 @@ export class RegisterComponent implements OnInit, OnDestroy {
       // 注册成功并已登录
       if (res.data?.accessToken) {
         this.message.success(res.message || '注册成功，正在进入系统...');
+        if (this.tenant.tenantCode) saveTenant(this.tenant.tenantCode);
+        this.userService.saveToken(res.data);
         await this.userService.fetchUserInfo().catch(() => undefined);
         await this.userService.fetchMenus().catch(() => undefined);
         await this.router.navigate(['/home']);
