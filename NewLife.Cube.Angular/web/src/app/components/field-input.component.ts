@@ -210,8 +210,17 @@ export class FieldInputComponent implements OnChanges {
     }
   }
 
+  /** 多选值缓存：每次变更检测都返回同一数组，避免 NgModel 因引用变化反复回写造成死循环 */
+  private multiRaw: unknown;
+  private multiValue: string[] = [];
+
   get selectValue(): any {
-    return this.isMulti ? FieldInputComponent.toMultiArray(this.value) : this.value;
+    if (!this.isMulti) return this.value;
+    if (this.multiRaw !== this.value) {
+      this.multiRaw = this.value;
+      this.multiValue = FieldInputComponent.toMultiArray(this.value);
+    }
+    return this.multiValue;
   }
 
   /** 多选值归一：数组 / 逗号串 / JSON 串 */

@@ -28,6 +28,7 @@ import {
   type WorkbenchWidgetView,
 } from '@newlifex/cube';
 import { ApiService } from '../../services/api.service';
+import { AiService } from '../../services/ai.service';
 
 /** 个人信息卡行标签，顺序与共享视图模型一致 */
 const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册时间'];
@@ -338,7 +339,7 @@ export class HomeComponent implements OnInit, OnDestroy {
   chart = buildMonitorChart([], 320, 120);
   latestMonitor: MonitorPoint | null = null;
   profileLabels = PROFILE_LABELS;
-  today = new Date().toLocaleDateString(undefined, {
+  today = new Date().toLocaleDateString('zh-CN', {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
@@ -363,12 +364,14 @@ export class HomeComponent implements OnInit, OnDestroy {
   constructor(
     private apiService: ApiService,
     private router: Router,
+    private ai: AiService,
   ) {
     this.loader = createWorkbenchLoader(this.apiService.api);
     this.layoutLoader = createWidgetLayoutLoader(this.apiService.api);
   }
 
   ngOnInit(): void {
+    this.ai.setPageContext({ page: 'list', mode: 'add', id: 0, query: {} });
     void this.load();
   }
 
