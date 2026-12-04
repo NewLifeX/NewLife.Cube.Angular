@@ -938,7 +938,7 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   oauthLogin(name: string) {
     const redirect = window.location.origin + this.redirect();
-    window.location.href = `/Sso/Login/${encodeURIComponent(name)}?r=${encodeURIComponent(redirect)}`;
+    window.location.href = `/Sso/Login/${encodeURIComponent(name)}?source=front-end&redirect_uri=${encodeURIComponent(redirect)}`;
   }
 
   goForgotPassword() {
