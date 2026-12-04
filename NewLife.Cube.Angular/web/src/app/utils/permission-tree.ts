@@ -8,12 +8,12 @@
 
 /** 权限位（与后端 PermissionFlags 对齐） */
 export const PERMISSION_FLAGS = [
-  { value: 0x01, name: '查看' },
-  { value: 0x02, name: '新增' },
-  { value: 0x04, name: '修改' },
-  { value: 0x08, name: '删除' },
-  { value: 0x10, name: '审批' },
-  { value: 0x20, name: '导出' },
+  { value: 0x01, name: '查看', key: 'permission.flagView' },
+  { value: 0x02, name: '新增', key: 'permission.flagAdd' },
+  { value: 0x04, name: '修改', key: 'permission.flagUpdate' },
+  { value: 0x08, name: '删除', key: 'permission.flagDelete' },
+  { value: 0x10, name: '审批', key: 'permission.flagApprove' },
+  { value: 0x20, name: '导出', key: 'permission.flagExport' },
 ] as const;
 
 /** 权限树节点（后端结构） */

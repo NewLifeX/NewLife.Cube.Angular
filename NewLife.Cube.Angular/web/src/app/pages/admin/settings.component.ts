@@ -16,6 +16,8 @@ import { NzMessageService } from 'ng-zorro-antd/message';
 import { FieldInputComponent } from '../../components/field-input.component';
 import { AdminService, SETTING_SECTIONS, type SettingSection } from '../../services/admin.service';
 import { resolveError } from '../../utils/http';
+import { I18nService } from '../../services/i18n.service';
+import { TranslatePipe } from '../../utils/translate.pipe';
 
 /**
  * 设置中心（H-04）。
@@ -38,46 +40,47 @@ import { resolveError } from '../../utils/http';
     NzIconModule,
     NzSpinModule,
     FieldInputComponent,
+    TranslatePipe,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <div class="page-head">
         <div>
-          <h1 class="page-title">设置中心</h1>
-          <p class="page-subtitle">共 {{ sections.length }} 个配置页：单对象配置直接编辑，列表型配置进入实体管理</p>
+          <h1 class="page-title">{{ 'settings.title' | t }}</h1>
+          <p class="page-subtitle">{{ 'settings.subtitle' | t: sections.length }}</p>
         </div>
         <div class="page-actions">
-          <a nz-button routerLink="/admin/files">文件管理</a>
-          <a nz-button routerLink="/admin/tools">维护工具</a>
+          <a nz-button routerLink="/admin/files">{{ 'file.title' | t }}</a>
+          <a nz-button routerLink="/admin/tools">{{ 'tools.title' | t }}</a>
         </div>
       </div>
 
       <div class="settings-layout">
-        <nz-card nzSize="small" nzTitle="配置分类">
+        <nz-card nzSize="small" [nzTitle]="'settings.category' | t">
           <ul class="section-list">
             @for (item of sections; track item.key) {
               <li [class.active]="item.key === section.key" (click)="open(item.key)">
                 <span nz-icon [nzType]="item.icon"></span>
                 <div>
-                  <div>{{ item.title }}</div>
-                  <div class="muted section-desc">{{ item.description }}</div>
+                  <div>{{ item.titleKey | t }}</div>
+                  <div class="muted section-desc">{{ item.descriptionKey | t }}</div>
                 </div>
               </li>
             }
           </ul>
         </nz-card>
 
-        <nz-card nzSize="small" [nzTitle]="section.title">
+        <nz-card nzSize="small" [nzTitle]="section.titleKey | t">
           @if (!section.config) {
-            <nz-empty [nzNotFoundContent]="'「' + section.title + '」为列表型配置，请进入实体管理页维护'">
+            <nz-empty [nzNotFoundContent]="'settings.listOnly' | t: (section.titleKey | t)">
               <div style="margin-top: 12px">
-                <a nz-button nzType="primary" [routerLink]="section.path">打开 {{ section.title }}</a>
+                <a nz-button nzType="primary" [routerLink]="section.path">{{ 'settings.open' | t: (section.titleKey | t) }}</a>
               </div>
             </nz-empty>
           } @else {
             <div nz-card-extra>
-              <button nz-button nzType="primary" [nzLoading]="saving" (click)="save()">保存</button>
+              <button nz-button nzType="primary" [nzLoading]="saving" (click)="save()">{{ 'common.save' | t }}</button>
             </div>
 
             @if (errorMessage) {
@@ -87,9 +90,9 @@ import { resolveError } from '../../utils/http';
             <nz-spin [nzSpinning]="loading">
               @if (fields.length) {
                 <form nz-form nzLayout="vertical">
-                  @for (group of groups; track group.title) {
+                  @for (group of groups; track group.titleKey || group.title) {
                     <div class="setting-group">
-                      <h3 class="section-title">{{ group.title }}</h3>
+                      <h3 class="section-title">{{ group.titleKey ? (group.titleKey | t) : group.title }}</h3>
                       <div nz-row [nzGutter]="[16, 0]">
                         @for (field of group.fields; track field.name) {
                           <div nz-col [nzXs]="24" [nzMd]="isWide(field) ? 24 : 12">
@@ -116,7 +119,7 @@ import { resolveError } from '../../utils/http';
                   }
                 </form>
               } @else if (!loading) {
-                <nz-empty nzNotFoundContent="该配置页没有可编辑字段"></nz-empty>
+                <nz-empty [nzNotFoundContent]="'settings.noFields' | t"></nz-empty>
               }
             </nz-spin>
           }
@@ -179,7 +182,7 @@ export class SettingsComponent implements OnInit {
   sections = SETTING_SECTIONS;
   section: SettingSection = SETTING_SECTIONS[0];
   fields: DataField[] = [];
-  groups: { title: string; fields: DataField[] }[] = [];
+  groups: { title: string; titleKey?: string; fields: DataField[] }[] = [];
   model: Record<string, unknown> = {};
   errors: Record<string, string> = {};
   loading = false;
@@ -191,6 +194,7 @@ export class SettingsComponent implements OnInit {
     private router: Router,
     private admin: AdminService,
     private message: NzMessageService,
+    private i18n: I18nService,
   ) {}
 
   ngOnInit() {
@@ -220,7 +224,7 @@ export class SettingsComponent implements OnInit {
         ? await this.admin.settingsEntity(this.section.path)
         : await this.admin.settingsValue(this.section.path);
     } catch (error) {
-      this.errorMessage = resolveError(error).message || '配置加载失败';
+      this.errorMessage = resolveError(error).message || this.i18n.t('list.configLoadFailed');
     } finally {
       this.loading = false;
     }
@@ -244,13 +248,13 @@ export class SettingsComponent implements OnInit {
     try {
       if (this.section.entityConfig) await this.admin.saveSettingsEntity(this.section.path, this.model);
       else await this.admin.saveSettings(this.section.path, this.model);
-      this.message.success('保存成功');
+      this.message.success(this.i18n.t('common.saveSuccess'));
     } catch (error) {
       const resolved = resolveError(error);
       if (resolved.fieldErrors.length) {
         for (const item of resolved.fieldErrors) this.errors[item.field] = item.message;
       }
-      this.message.error(resolved.message || '保存失败');
+      this.message.error(resolved.message || this.i18n.t('common.saveFailed'));
     } finally {
       this.saving = false;
     }

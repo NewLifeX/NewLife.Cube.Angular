@@ -15,6 +15,7 @@ import { ApiService } from '../../services/api.service';
 import { AppService } from '../../services/app.service';
 import { guessChannel, maskAccount, parseActivateParams } from '../../utils/activate';
 import { resolveError } from '../../utils/http';
+import { TranslatePipe } from '../../utils/translate.pipe';
 
 type ActivateState = 'idle' | 'loading' | 'success' | 'expired' | 'error';
 
@@ -40,24 +41,25 @@ type ActivateState = 'idle' | 'loading' | 'success' | 'expired' | 'error';
     NzRadioModule,
     NzResultModule,
     NzSpinModule,
+    TranslatePipe,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="activate-wrap">
       <nz-card class="activate-card" [nzBordered]="false">
         @if (state === 'loading') {
-          <nz-spin nzTip="正在激活账号…" style="display: block; padding: 48px 0"></nz-spin>
+          <nz-spin [nzTip]="'activate.loading' | t" style="display: block; padding: 48px 0"></nz-spin>
         } @else if (state === 'success') {
-          <nz-result nzStatus="success" nzTitle="账号已激活" [nzSubTitle]="successHint">
+          <nz-result nzStatus="success" [nzTitle]="'activate.successTitle' | t" [nzSubTitle]="successHint">
             <div nz-result-extra>
-              <button nz-button nzType="primary" (click)="goLogin()">立即登录</button>
+              <button nz-button nzType="primary" (click)="goLogin()">{{ 'activate.loginNow' | t }}</button>
             </div>
           </nz-result>
         } @else if (state === 'expired') {
-          <nz-result nzStatus="warning" nzTitle="激活链接已失效" nzSubTitle="链接可能已过期或已被使用，可以重新发送激活信息。">
+          <nz-result nzStatus="warning" [nzTitle]="'activate.expiredTitle' | t" [nzSubTitle]="'activate.expiredHint' | t">
             <div nz-result-extra>
-              <button nz-button nzType="primary" [nzLoading]="sending" (click)="resend()">重新发送</button>
-              <button nz-button (click)="switchToCode()">使用验证码激活</button>
+              <button nz-button nzType="primary" [nzLoading]="sending" (click)="resend()">{{ 'auth.resend' | t }}</button>
+              <button nz-button (click)="switchToCode()">{{ 'activate.useCode' | t }}</button>
             </div>
           </nz-result>
         } @else {
@@ -65,48 +67,48 @@ type ActivateState = 'idle' | 'loading' | 'success' | 'expired' | 'error';
             @if (appService.siteConfig()?.logo) {
               <img [src]="appService.siteConfig()!.logo" alt="" class="activate-logo" />
             }
-            <h2>账号激活</h2>
-            <p class="muted">请输入注册时使用的邮箱或手机号，获取验证码完成激活</p>
+            <h2>{{ 'activate.title' | t }}</h2>
+            <p class="muted">{{ 'activate.hint' | t }}</p>
           </div>
 
           @if (errorMessage) {
             <nz-alert nzType="error" [nzMessage]="errorMessage" nzShowIcon class="activate-alert"></nz-alert>
           }
           @if (maskedTarget) {
-            <nz-alert nzType="info" [nzMessage]="'激活信息已发送至 ' + maskedTarget" nzShowIcon class="activate-alert"></nz-alert>
+            <nz-alert nzType="info" [nzMessage]="'activate.sentTo' | t: maskedTarget" nzShowIcon class="activate-alert"></nz-alert>
           }
 
           <form nz-form nzLayout="vertical" (ngSubmit)="submitCode()">
             <nz-form-item>
-              <nz-form-label [nzNoColon]="true">邮箱或手机号</nz-form-label>
+              <nz-form-label [nzNoColon]="true">{{ 'activate.account' | t }}</nz-form-label>
               <nz-form-control>
-                <input nz-input [(ngModel)]="account" name="account" placeholder="请输入邮箱或手机号" autocomplete="username" />
+                <input nz-input [(ngModel)]="account" name="account" [placeholder]="'activate.accountPlaceholder' | t" autocomplete="username" />
               </nz-form-control>
             </nz-form-item>
             <nz-form-item>
-              <nz-form-label [nzNoColon]="true">渠道</nz-form-label>
+              <nz-form-label [nzNoColon]="true">{{ 'common.channel' | t }}</nz-form-label>
               <nz-form-control>
                 <nz-radio-group [(ngModel)]="channel" name="channel">
-                  <label nz-radio nzValue="Mail">邮箱</label>
-                  <label nz-radio nzValue="Sms">手机</label>
+                  <label nz-radio nzValue="Mail">{{ 'common.email' | t }}</label>
+                  <label nz-radio nzValue="Sms">{{ 'common.mobile' | t }}</label>
                 </nz-radio-group>
               </nz-form-control>
             </nz-form-item>
             <nz-form-item>
-              <nz-form-label [nzNoColon]="true">验证码</nz-form-label>
+              <nz-form-label [nzNoColon]="true">{{ 'common.code' | t }}</nz-form-label>
               <nz-form-control>
                 <div class="code-row">
-                  <input nz-input [(ngModel)]="code" name="code" placeholder="请输入验证码" autocomplete="one-time-code" />
+                  <input nz-input [(ngModel)]="code" name="code" [placeholder]="'login.captchaPlaceholder' | t" autocomplete="one-time-code" />
                   <button nz-button type="button" [disabled]="countdown > 0 || sending" [nzLoading]="sending" (click)="resend()">
-                    {{ countdown > 0 ? countdown + 's 后重发' : '获取验证码' }}
+                    {{ countdown > 0 ? ('activate.resendIn' | t: countdown) : ('common.getCode' | t) }}
                   </button>
                 </div>
               </nz-form-control>
             </nz-form-item>
-            <button nz-button nzType="primary" nzBlock nzSize="large" [nzLoading]="submitting">激活账号</button>
+            <button nz-button nzType="primary" nzBlock nzSize="large" [nzLoading]="submitting">{{ 'activate.submit' | t }}</button>
             <div class="activate-links">
-              <a routerLink="/login">返回登录</a>
-              <a routerLink="/register">没有账号？立即注册</a>
+              <a routerLink="/login">{{ 'register.backLogin' | t }}</a>
+              <a routerLink="/register">{{ 'activate.noAccount' | t }}</a>
             </div>
           </form>
         }
@@ -170,7 +172,7 @@ export class ActivateComponent implements OnInit, OnDestroy {
   submitting = false;
   errorMessage = '';
   maskedTarget = '';
-  successHint = '账号已激活，请使用新账号登录。';
+  successHint = '';
 
   private token = '';
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -181,7 +183,9 @@ export class ActivateComponent implements OnInit, OnDestroy {
     private route: ActivatedRoute,
     private router: Router,
     private message: NzMessageService,
-  ) {}
+  ) {
+    this.successHint = appService.t('activate.successHint');
+  }
 
   async ngOnInit() {
     void this.appService.fetchSiteConfig();
@@ -206,7 +210,7 @@ export class ActivateComponent implements OnInit, OnDestroy {
       const res = await this.api.user.activateByLink(this.token, this.account);
       if (res.data?.activated !== false) {
         this.state = 'success';
-        this.successHint = `账号 ${maskAccount(this.account)} 已激活，请登录。`;
+        this.successHint = this.appService.t('activate.accountActivated', maskAccount(this.account));
       } else {
         this.state = 'expired';
       }
@@ -215,7 +219,7 @@ export class ActivateComponent implements OnInit, OnDestroy {
       if (/expired|过期|失效|invalid|not found|不存在/i.test(resolved.message)) this.state = 'expired';
       else {
         this.state = 'error';
-        this.errorMessage = resolved.message || '激活失败，请使用验证码激活';
+        this.errorMessage = resolved.message || this.appService.t('activate.errFailed');
       }
     }
   }
@@ -227,7 +231,7 @@ export class ActivateComponent implements OnInit, OnDestroy {
 
   async resend() {
     if (!this.account) {
-      this.message.warning('请输入邮箱或手机号');
+      this.message.warning(this.appService.t('activate.errPhoneRequired'));
       return;
     }
     this.sending = true;
@@ -236,11 +240,11 @@ export class ActivateComponent implements OnInit, OnDestroy {
       this.channel = this.channel || guessChannel(this.account);
       const res = await this.api.user.sendActivateCode(this.channel, this.account.trim());
       this.maskedTarget = maskAccount(res.data?.target || this.account);
-      this.message.success('激活信息已发送');
+      this.message.success(this.appService.t('activate.msgSent'));
       this.startCountdown();
       if (this.state === 'expired') this.state = 'idle';
     } catch (error) {
-      this.errorMessage = resolveError(error).message || '发送失败';
+      this.errorMessage = resolveError(error).message || this.appService.t('activate.errSendFailed');
     } finally {
       this.sending = false;
     }
@@ -248,11 +252,11 @@ export class ActivateComponent implements OnInit, OnDestroy {
 
   async submitCode() {
     if (!this.account) {
-      this.message.warning('请输入邮箱或手机号');
+      this.message.warning(this.appService.t('activate.errPhoneRequired'));
       return;
     }
     if (!this.code) {
-      this.message.warning('请输入验证码');
+      this.message.warning(this.appService.t('activate.errCodeRequired'));
       return;
     }
     this.submitting = true;
@@ -265,12 +269,12 @@ export class ActivateComponent implements OnInit, OnDestroy {
       });
       if (res.data?.activated !== false) {
         this.state = 'success';
-        this.successHint = `账号 ${maskAccount(this.account)} 已激活，请登录。`;
+        this.successHint = this.appService.t('activate.accountActivated', maskAccount(this.account));
       } else {
-        this.errorMessage = '激活失败，请检查验证码';
+        this.errorMessage = this.appService.t('activate.errCodeInvalid');
       }
     } catch (error) {
-      this.errorMessage = resolveError(error).message || '激活失败';
+      this.errorMessage = resolveError(error).message || this.appService.t('activate.errFailed');
     } finally {
       this.submitting = false;
     }

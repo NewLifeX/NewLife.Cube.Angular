@@ -6,6 +6,7 @@
  */
 
 import type { LoginConfig, LoginResult } from '@newlifex/cube';
+import { translate } from './i18n.ts';
 
 /** 登录结果分类 */
 export type LoginOutcomeKind = 'success' | 'mfa' | 'captcha' | 'activation' | 'error';
@@ -50,38 +51,41 @@ export function extractMfaToken(message: string | null | undefined, data?: unkno
 }
 
 /** 登录响应判定 */
-export function resolveLoginOutcome(res: {
-  code?: number;
-  message?: string | null;
-  data?: unknown;
-}): LoginOutcome {
+export function resolveLoginOutcome(
+  res: {
+    code?: number;
+    message?: string | null;
+    data?: unknown;
+  },
+  lang?: string | null,
+): LoginOutcome {
   const message = String(res?.message ?? '');
   const data = (res?.data ?? {}) as LoginResult & LoginResultExtras;
 
   if (data.captchaRequired || /CaptchaRequired/i.test(message)) {
     return {
       kind: 'captcha',
-      message: message || '请输入图形验证码',
+      message: message || translate('login.errCaptchaImage', lang),
       captchaId: data.captchaId ?? undefined,
       captchaImage: data.captchaImage ?? data.image ?? undefined,
     };
   }
 
   const mfaToken = extractMfaToken(message, data);
-  if (mfaToken) return { kind: 'mfa', message: message || '请输入二步验证码', mfaToken };
+  if (mfaToken) return { kind: 'mfa', message: message || translate('login.errMfaCode', lang), mfaToken };
 
   if (data.pendingActivation) {
     return {
       kind: 'activation',
-      message: message || '账号尚未激活，请先完成激活后再登录',
+      message: message || translate('login.errNotActivated', lang),
       channels: data.channels ?? [],
       targets: data.targets ?? [],
     };
   }
 
-  if (data.accessToken) return { kind: 'success', message: message || '登录成功', accessToken: data.accessToken };
+  if (data.accessToken) return { kind: 'success', message: message || translate('login.msgSuccess', lang), accessToken: data.accessToken };
 
-  return { kind: 'error', message: message || '登录失败' };
+  return { kind: 'error', message: message || translate('login.errLoginFailed', lang) };
 }
 
 /** 登录配置能力开关 */

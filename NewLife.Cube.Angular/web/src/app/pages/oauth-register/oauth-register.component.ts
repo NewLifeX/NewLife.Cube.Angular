@@ -18,6 +18,7 @@ import { AppService } from '../../services/app.service';
 import { resolveError } from '../../utils/http';
 import { OAUTH_CATEGORY, parseOAuthCallback } from '../../utils/oauth';
 import { buildRegisterPayload, getRegisterErrorMessage, resolveRegisterTenant, validateRegister, type RegisterFormErrors, type RegisterFormInput } from '../../utils/register';
+import { TranslatePipe } from '../../utils/translate.pipe';
 
 /**
  * OAuth / SSO 回跳注册页（A-06）。
@@ -43,6 +44,7 @@ import { buildRegisterPayload, getRegisterErrorMessage, resolveRegisterTenant, v
     NzResultModule,
     NzSpinModule,
     NzTagModule,
+    TranslatePipe,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
@@ -54,22 +56,22 @@ import { buildRegisterPayload, getRegisterErrorMessage, resolveRegisterTenant, v
           } @else {
             <nz-avatar [nzText]="providerInitial" [nzSize]="56"></nz-avatar>
           }
-          <h2>完成第三方注册</h2>
+          <h2>{{ 'oauth.title' | t }}</h2>
           <p class="muted">
             @if (pending?.provider) {
-              来自 {{ pending!.provider }}，请补充账号信息完成注册与绑定。
+              {{ 'oauth.from' | t: pending!.provider }}
             } @else {
-              第三方账号尚未绑定，请补充信息完成注册。
+              {{ 'auth.oauthBindHint' | t }}
             }
           </p>
         </div>
 
         @if (loading) {
-          <nz-spin nzTip="正在读取第三方授权信息…" style="display: block; padding: 40px 0"></nz-spin>
+          <nz-spin [nzTip]="'oauth.loading' | t" style="display: block; padding: 40px 0"></nz-spin>
         } @else if (fatal) {
-          <nz-result nzStatus="error" nzTitle="无法完成注册" [nzSubTitle]="fatal">
+          <nz-result nzStatus="error" [nzTitle]="'oauth.failedTitle' | t" [nzSubTitle]="fatal">
             <div nz-result-extra>
-              <a nz-button nzType="primary" routerLink="/login">返回登录</a>
+              <a nz-button nzType="primary" routerLink="/login">{{ 'register.backLogin' | t }}</a>
             </div>
           </nz-result>
         } @else {
@@ -79,9 +81,9 @@ import { buildRegisterPayload, getRegisterErrorMessage, resolveRegisterTenant, v
 
           <form nz-form nzLayout="vertical" (ngSubmit)="submit()">
             <nz-form-item>
-              <nz-form-label [nzNoColon]="true">用户名</nz-form-label>
+              <nz-form-label [nzNoColon]="true">{{ 'common.username' | t }}</nz-form-label>
               <nz-form-control>
-                <input nz-input [(ngModel)]="form.username" name="username" placeholder="请输入用户名" autocomplete="username" />
+                <input nz-input [(ngModel)]="form.username" name="username" [placeholder]="'login.usernamePlaceholder' | t" autocomplete="username" />
                 @if (errors.username) {
                   <div class="field-error">{{ errors.username }}</div>
                 }
@@ -90,11 +92,11 @@ import { buildRegisterPayload, getRegisterErrorMessage, resolveRegisterTenant, v
 
             @if (form.email) {
               <nz-form-item>
-                <nz-form-label [nzNoColon]="true">邮箱</nz-form-label>
+                <nz-form-label [nzNoColon]="true">{{ 'common.email' | t }}</nz-form-label>
                 <nz-form-control>
                   <div class="verified-row">
                     <input nz-input [ngModel]="form.email" name="email" readonly />
-                    <nz-tag nzColor="success">已验证</nz-tag>
+                    <nz-tag nzColor="success">{{ 'common.verified' | t }}</nz-tag>
                   </div>
                 </nz-form-control>
               </nz-form-item>
@@ -102,20 +104,20 @@ import { buildRegisterPayload, getRegisterErrorMessage, resolveRegisterTenant, v
 
             @if (form.mobile) {
               <nz-form-item>
-                <nz-form-label [nzNoColon]="true">手机号</nz-form-label>
+                <nz-form-label [nzNoColon]="true">{{ 'common.phone' | t }}</nz-form-label>
                 <nz-form-control>
                   <div class="verified-row">
                     <input nz-input [ngModel]="form.mobile" name="mobile" readonly />
-                    <nz-tag nzColor="success">已验证</nz-tag>
+                    <nz-tag nzColor="success">{{ 'common.verified' | t }}</nz-tag>
                   </div>
                 </nz-form-control>
               </nz-form-item>
             }
 
             <nz-form-item>
-              <nz-form-label [nzNoColon]="true">设置密码</nz-form-label>
+              <nz-form-label [nzNoColon]="true">{{ 'oauth.setPassword' | t }}</nz-form-label>
               <nz-form-control>
-                <input nz-input type="password" [(ngModel)]="form.password" name="password" placeholder="请输入密码" autocomplete="new-password" />
+                <input nz-input type="password" [(ngModel)]="form.password" name="password" [placeholder]="'login.passwordPlaceholder' | t" autocomplete="new-password" />
                 @if (errors.password) {
                   <div class="field-error">{{ errors.password }}</div>
                 }
@@ -126,18 +128,18 @@ import { buildRegisterPayload, getRegisterErrorMessage, resolveRegisterTenant, v
             </nz-form-item>
 
             <nz-form-item>
-              <nz-form-label [nzNoColon]="true">确认密码</nz-form-label>
+              <nz-form-label [nzNoColon]="true">{{ 'common.confirmPassword' | t }}</nz-form-label>
               <nz-form-control>
-                <input nz-input type="password" [(ngModel)]="form.confirmPassword" name="confirmPassword" placeholder="请再次输入密码" autocomplete="new-password" />
+                <input nz-input type="password" [(ngModel)]="form.confirmPassword" name="confirmPassword" [placeholder]="'register.confirmPlaceholder' | t" autocomplete="new-password" />
                 @if (errors.confirmPassword) {
                   <div class="field-error">{{ errors.confirmPassword }}</div>
                 }
               </nz-form-control>
             </nz-form-item>
 
-            <button nz-button nzType="primary" nzBlock nzSize="large" [nzLoading]="submitting">注册并绑定</button>
+            <button nz-button nzType="primary" nzBlock nzSize="large" [nzLoading]="submitting">{{ 'oauth.submit' | t }}</button>
             <div class="oauth-links">
-              <a routerLink="/login">已有账号？返回登录</a>
+              <a routerLink="/login">{{ 'oauth.hasAccount' | t }}</a>
             </div>
           </form>
         }
@@ -237,12 +239,12 @@ export class OAuthRegisterComponent implements OnInit {
     const parsed = parseOAuthCallback(`?${query}${typeof window !== 'undefined' ? window.location.hash : ''}`);
     this.token = parsed.oauthToken || String(this.route.snapshot.queryParams['token'] ?? '');
     if (parsed.error) {
-      this.fatal = parsed.errorDescription || `第三方授权失败：${parsed.error}`;
+      this.fatal = parsed.errorDescription || this.appService.t('oauth.authFailed', parsed.error);
       this.loading = false;
       return;
     }
     if (!this.token) {
-      this.fatal = '缺少第三方授权令牌，请重新发起授权。';
+      this.fatal = this.appService.t('oauth.missingToken');
       this.loading = false;
       return;
     }
@@ -254,7 +256,7 @@ export class OAuthRegisterComponent implements OnInit {
       this.form.mobile = this.pending?.mobile ?? '';
       if (this.form.email) this.form.mobile = this.form.mobile;
     } catch (error) {
-      this.fatal = resolveError(error).message || '授权信息已失效，请重新授权。';
+      this.fatal = resolveError(error).message || this.appService.t('oauth.expired');
     } finally {
       this.loading = false;
     }
@@ -262,7 +264,7 @@ export class OAuthRegisterComponent implements OnInit {
 
   async submit() {
     if (this.submitting) return;
-    const result = validateRegister(this.form, null, 'password');
+    const result = validateRegister(this.form, null, 'password', {}, this.appService.language());
     this.errors = result.errors;
     if (!result.valid) return;
 
@@ -274,7 +276,7 @@ export class OAuthRegisterComponent implements OnInit {
         tenantCode: this.tenant.tenantCode,
       });
       await this.api.user.register({ ...payload, category: OAUTH_CATEGORY as AuthCategory, oauthToken: this.token });
-      this.message.success('注册成功，请登录');
+      this.message.success(this.appService.t('oauth.msgSuccess'));
       void this.router.navigate(['/login']);
     } catch (error) {
       this.errorMessage = getRegisterErrorMessage(error);

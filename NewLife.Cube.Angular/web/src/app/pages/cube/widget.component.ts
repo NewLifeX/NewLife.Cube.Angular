@@ -13,7 +13,9 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import type { ApiResponse } from '@newlifex/cube';
 import { ApiService } from '../../services/api.service';
+import { I18nService } from '../../services/i18n.service';
 import { resolveError } from '../../utils/http';
+import { TranslatePipe } from '../../utils/translate.pipe';
 
 /** 工作台部件 */
 interface WidgetRow {
@@ -50,23 +52,25 @@ function pick(row: Record<string, unknown> | null | undefined, key: string): unk
 @Component({
   selector: 'app-widget-page',
   standalone: true,
-  imports: [FormsModule, NzAlertModule, NzButtonModule, NzCardModule, NzEmptyModule, NzIconModule, NzSpinModule, NzSwitchModule, NzTableModule, NzTagModule],
+  imports: [FormsModule, NzAlertModule, NzButtonModule, NzCardModule, NzEmptyModule, NzIconModule, NzSpinModule, NzSwitchModule, NzTableModule, NzTagModule,
+    TranslatePipe,
+  ],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <div class="page-head">
         <div>
-          <h1 class="page-title">工作台部件</h1>
-          <p class="page-subtitle">部件启停、分组顺序与组内顺序（全局配置，仅系统管理员可修改）。</p>
+          <h1 class="page-title">{{ 'tools.entryWidget' | t }}</h1>
+          <p class="page-subtitle">{{ 'widget.subtitle' | t }}</p>
         </div>
         <div class="page-actions">
-          <button nz-button type="button" (click)="load()" [nzLoading]="loading"><span nz-icon nzType="reload"></span>刷新</button>
+          <button nz-button type="button" (click)="load()" [nzLoading]="loading"><span nz-icon nzType="reload"></span>{{ 'register.captchaRefresh' | t }}</button>
         </div>
       </div>
 
       @if (errorMessage) {
         <nz-alert nzType="error" [nzMessage]="errorMessage" nzShowIcon class="section-gap">
-          <button nz-button nzSize="small" type="button" (click)="load()">重试</button>
+          <button nz-button nzSize="small" type="button" (click)="load()">{{ 'common.retry' | t }}</button>
         </nz-alert>
       }
 
@@ -75,34 +79,32 @@ function pick(row: Record<string, unknown> | null | undefined, key: string): unk
           <nz-card nzSize="small" class="section-gap">
             <div class="card-head">
               <div>
-                <div class="card-title">分组顺序</div>
-                <div class="muted caption">未列出的分组自动排到末尾；保存后作用于全体用户。</div>
+                <div class="card-title">{{ 'widget.groupOrder' | t }}</div>
+                <div class="muted caption">{{ 'widget.groupHint' | t }}</div>
               </div>
-              <button nz-button nzType="primary" nzSize="small" [nzLoading]="savingGroups" [disabled]="!groups.length" (click)="saveGroupOrder()">
-                保存顺序
-              </button>
+              <button nz-button nzType="primary" nzSize="small" [nzLoading]="savingGroups" [disabled]="!groups.length" (click)="saveGroupOrder()">{{ 'widget.saveOrder' | t }}</button>
             </div>
             @if (groups.length) {
               <div class="group-order">
                 @for (group of groups; track group; let i = $index) {
                   <span class="group-chip">
                     <span class="group-name">{{ group }}</span>
-                    <button nz-button nzType="text" nzSize="small" [disabled]="i === 0" (click)="moveGroup(i, -1)" aria-label="上移分组">
+                    <button nz-button nzType="text" nzSize="small" [disabled]="i === 0" (click)="moveGroup(i, -1)" [aria-label]="'widget.moveGroupUp' | t">
                       <span nz-icon nzType="arrow-up"></span>
                     </button>
-                    <button nz-button nzType="text" nzSize="small" [disabled]="i === groups.length - 1" (click)="moveGroup(i, 1)" aria-label="下移分组">
+                    <button nz-button nzType="text" nzSize="small" [disabled]="i === groups.length - 1" (click)="moveGroup(i, 1)" [aria-label]="'widget.moveGroupDown' | t">
                       <span nz-icon nzType="arrow-down"></span>
                     </button>
                   </span>
                 }
               </div>
             } @else {
-              <p class="muted">暂无分组</p>
+              <p class="muted">{{ 'widget.noGroups' | t }}</p>
             }
           </nz-card>
 
           @if (!groups.length && !loading) {
-            <nz-card nzSize="small"><nz-empty nzNotFoundContent="暂无已注册部件"></nz-empty></nz-card>
+            <nz-card nzSize="small"><nz-empty [nzNotFoundContent]="'widget.noWidgets' | t"></nz-empty></nz-card>
           }
 
           @for (group of groups; track group) {
@@ -110,19 +112,19 @@ function pick(row: Record<string, unknown> | null | undefined, key: string): unk
               <div class="card-head">
                 <div>
                   <div class="card-title">{{ group }}</div>
-                  <div class="muted caption">{{ widgetsIn(group).length }} 个部件</div>
+                  <div class="muted caption">{{ 'widget.count' | t: widgetsIn(group).length }}</div>
                 </div>
-                <button nz-button nzSize="small" [nzLoading]="savingGroup === group" (click)="saveGroupItems(group)">保存组内顺序</button>
+                <button nz-button nzSize="small" [nzLoading]="savingGroup === group" (click)="saveGroupItems(group)">{{ 'widget.saveGroupOrder' | t }}</button>
               </div>
               <nz-table [nzData]="widgetsIn(group)" nzSize="small" [nzShowPagination]="false" [nzFrontPagination]="false">
                 <thead>
                   <tr>
-                    <th>部件</th>
-                    <th nzWidth="180px">名称</th>
-                    <th nzWidth="80px">宽度</th>
-                    <th nzWidth="160px">可见性</th>
-                    <th nzWidth="80px">启用</th>
-                    <th nzWidth="120px">排序</th>
+                    <th>{{ 'widget.widget' | t }}</th>
+                    <th nzWidth="180px">{{ 'common.name' | t }}</th>
+                    <th nzWidth="80px">{{ 'widget.width' | t }}</th>
+                    <th nzWidth="160px">{{ 'widget.visibility' | t }}</th>
+                    <th nzWidth="80px">{{ 'common.enable' | t }}</th>
+                    <th nzWidth="120px">{{ 'widget.sort' | t }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -133,18 +135,18 @@ function pick(row: Record<string, unknown> | null | undefined, key: string): unk
                       <td>{{ row.cols || '—' }}</td>
                       <td>
                         @if (row.adminOnly) {
-                          <nz-tag>仅管理员</nz-tag>
+                          <nz-tag>{{ 'widget.adminsOnly' | t }}</nz-tag>
                         } @else if (row.permission) {
                           <nz-tag nzColor="blue">{{ row.permission }}</nz-tag>
                         } @else {
-                          <nz-tag nzColor="green">所有用户</nz-tag>
+                          <nz-tag nzColor="green">{{ 'widget.allUsers' | t }}</nz-tag>
                         }
                       </td>
                       <td>
                         <nz-switch [ngModel]="row.enable" nzSize="small" (ngModelChange)="toggle(row, $event)"></nz-switch>
                       </td>
                       <td>
-                        <button nz-button nzType="text" nzSize="small" [disabled]="i === 0" (click)="moveItem(group, i, -1)" aria-label="上移部件">
+                        <button nz-button nzType="text" nzSize="small" [disabled]="i === 0" (click)="moveItem(group, i, -1)" [aria-label]="'widget.moveItemUp' | t">
                           <span nz-icon nzType="arrow-up"></span>
                         </button>
                         <button
@@ -153,7 +155,7 @@ function pick(row: Record<string, unknown> | null | undefined, key: string): unk
                           nzSize="small"
                           [disabled]="i === widgetsIn(group).length - 1"
                           (click)="moveItem(group, i, 1)"
-                          aria-label="下移部件"
+                          [aria-label]="'widget.moveItemDown' | t"
                         >
                           <span nz-icon nzType="arrow-down"></span>
                         </button>
@@ -218,6 +220,7 @@ export class WidgetComponent implements OnInit {
   constructor(
     private api: ApiService,
     private message: NzMessageService,
+    private i18n: I18nService,
   ) {}
 
   ngOnInit() {
@@ -265,7 +268,7 @@ export class WidgetComponent implements OnInit {
         this.items[group] = [...saved.filter((name) => names.includes(name)), ...names.filter((name) => !saved.includes(name))];
       }
     } catch (error) {
-      this.errorMessage = resolveError(error).message || '部件列表加载失败（该页仅系统管理员可用）';
+      this.errorMessage = resolveError(error).message || this.i18n.t('widget.errLoadFailed');
       this.widgets = [];
       this.groups = [];
       this.items = {};
@@ -303,9 +306,9 @@ export class WidgetComponent implements OnInit {
     try {
       const res = await this.client.post('/api/Cube/Widget/SaveGroupOrder', null, { params: { groups: this.groups.join(',') } });
       const body = res.data as { message?: string } | undefined;
-      this.message.success(body?.message || '分组顺序已保存');
+      this.message.success(body?.message || this.i18n.t('widget.msgGroupSaved'));
     } catch (error) {
-      this.message.error(resolveError(error).message || '保存失败');
+      this.message.error(resolveError(error).message || this.i18n.t('common.saveFailed'));
     } finally {
       this.savingGroups = false;
     }
@@ -318,9 +321,9 @@ export class WidgetComponent implements OnInit {
       const names = (this.items[group] ?? []).join(',');
       const res = await this.client.post('/api/Cube/Widget/SaveGroupItemOrder', null, { params: { group, names } });
       const body = res.data as { message?: string } | undefined;
-      this.message.success(body?.message || '组内顺序已保存');
+      this.message.success(body?.message || this.i18n.t('widget.msgItemSaved'));
     } catch (error) {
-      this.message.error(resolveError(error).message || '保存失败');
+      this.message.error(resolveError(error).message || this.i18n.t('common.saveFailed'));
     } finally {
       this.savingGroup = '';
     }
@@ -333,10 +336,10 @@ export class WidgetComponent implements OnInit {
     this.acting = row.name;
     try {
       await this.client.post('/api/Cube/Widget/Enable', null, { params: { name: row.name, enable } });
-      this.message.success(enable ? `${row.title || row.name} 已启用` : `${row.title || row.name} 已禁用`);
+      this.message.success(enable ? this.i18n.t('widget.msgEnabled', row.title || row.name) : this.i18n.t('widget.msgDisabled', row.title || row.name));
     } catch (error) {
       row.enable = previous;
-      this.message.error(resolveError(error).message || '操作失败');
+      this.message.error(resolveError(error).message || this.i18n.t('common.failed'));
     } finally {
       this.acting = '';
     }

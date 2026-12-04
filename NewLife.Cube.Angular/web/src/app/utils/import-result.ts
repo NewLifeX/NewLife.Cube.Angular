@@ -1,3 +1,5 @@
+import { translate } from './i18n.ts';
+
 /**
  * 导入结果归一与失败行导出（C-07 逐行明细）。
  *
@@ -156,7 +158,9 @@ function csvCell(value: string): string {
  * @param errors 失败明细
  * @returns CSV 文本（不含 BOM，下载时由调用方补）
  */
-export function toImportErrorCsv(errors: ImportRowError[]): string {
-  const rows = [['行号', '来源', '原因'], ...errors.map((item) => [item.line > 0 ? String(item.line) : '', item.sheet ?? '', item.message ?? ''])];
+export function toImportErrorCsv(errors: ImportRowError[], lang?: string | null): string {
+  const rows = [
+    [translate('import.line', lang), translate('import.source', lang), translate('import.reason', lang)],
+    ...errors.map((item) => [item.line > 0 ? String(item.line) : '', item.sheet ?? '', item.message ?? ''])];
   return rows.map((cells) => cells.map(csvCell).join(',')).join('\r\n');
 }

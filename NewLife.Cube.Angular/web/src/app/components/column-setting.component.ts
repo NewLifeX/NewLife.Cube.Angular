@@ -9,6 +9,8 @@ import { NzIconModule } from 'ng-zorro-antd/icon';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import type { DataField } from '@newlifex/cube';
 import { buildColumnPrefs, defaultColumnPrefs, type ColumnPrefs } from '../utils/columns';
+import { I18nService } from '../services/i18n.service';
+import { TranslatePipe } from '../utils/translate.pipe';
 
 interface ColumnRow {
   field: DataField;
@@ -27,22 +29,23 @@ interface ColumnRow {
 @Component({
   selector: 'app-column-setting',
   standalone: true,
-  imports: [FormsModule, NzButtonModule, NzCheckboxModule, NzDrawerModule, NzRadioModule, NzIconModule, NzTagModule],
+  imports: [FormsModule, NzButtonModule, NzCheckboxModule, NzDrawerModule, NzRadioModule, NzIconModule, NzTagModule,
+    TranslatePipe,
+  ],
   template: `
     <button nz-button type="button" (click)="open()">
-      <span nz-icon nzType="setting"></span>列设置
-    </button>
+      <span nz-icon nzType="setting"></span>{{ 'list.columns' | t }}</button>
     <nz-drawer
       [nzVisible]="visible"
-      nzTitle="显示列与顺序"
+      [nzTitle]="'column.title' | t"
       nzPlacement="right"
       [nzWidth]="380"
       (nzOnClose)="visible = false"
     >
       <ng-container *nzDrawerContent>
         <div class="column-toolbar">
-          <span class="muted">拖动行调整顺序</span>
-          <button nz-button nzType="link" nzSize="small" (click)="reset()">恢复默认</button>
+          <span class="muted">{{ 'column.dragHint' | t }}</span>
+          <button nz-button nzType="link" nzSize="small" (click)="reset()">{{ 'column.reset' | t }}</button>
         </div>
         <div class="column-list">
           @for (row of rows; track row.name; let i = $index) {
@@ -61,10 +64,10 @@ interface ColumnRow {
                 {{ fixedLabel(row.fixed) }}
               </nz-tag>
               <span class="column-actions">
-                <button nz-button nzType="text" nzSize="small" [disabled]="i === 0" aria-label="上移" (click)="move(i, -1)">
+                <button nz-button nzType="text" nzSize="small" [disabled]="i === 0" [aria-label]="'column.moveUp' | t" (click)="move(i, -1)">
                   <span nz-icon nzType="up"></span>
                 </button>
-                <button nz-button nzType="text" nzSize="small" [disabled]="i === rows.length - 1" aria-label="下移" (click)="move(i, 1)">
+                <button nz-button nzType="text" nzSize="small" [disabled]="i === rows.length - 1" [aria-label]="'column.moveDown' | t" (click)="move(i, 1)">
                   <span nz-icon nzType="down"></span>
                 </button>
               </span>
@@ -125,6 +128,8 @@ interface ColumnRow {
   ],
 })
 export class ColumnSettingComponent implements OnChanges {
+  constructor(private readonly i18n: I18nService) {}
+
   @Input() fields: DataField[] = [];
   @Input() prefs: ColumnPrefs = { hidden: [], order: [], fixed: {} };
   @Output() prefsChange = new EventEmitter<ColumnPrefs>();
@@ -177,7 +182,11 @@ export class ColumnSettingComponent implements OnChanges {
   }
 
   fixedLabel(fixed: '' | 'left' | 'right'): string {
-    return fixed === 'left' ? '左固定' : fixed === 'right' ? '右固定' : '不固定';
+    return fixed === 'left'
+      ? this.i18n.t('column.leftFixed')
+      : fixed === 'right'
+        ? this.i18n.t('column.rightFixed')
+        : this.i18n.t('column.fixedNone');
   }
 
   cycleFixed(row: ColumnRow) {

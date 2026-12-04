@@ -16,9 +16,11 @@ import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTableModule } from 'ng-zorro-antd/table';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { ApiService } from '../../services/api.service';
+import { I18nService } from '../../services/i18n.service';
 import { UserService } from '../../services/user.service';
 import { formatDateTime } from '../../utils/format';
 import { resolveError } from '../../utils/http';
+import { TranslatePipe } from '../../utils/translate.pipe';
 
 /** 定时作业行（字段名大小写不敏感读取） */
 interface CronJobRow {
@@ -104,26 +106,27 @@ function toRow(row: Record<string, unknown>): CronJobRow {
     NzSpinModule,
     NzSwitchModule,
     NzTableModule,
+    TranslatePipe,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <div class="page-head">
         <div>
-          <h1 class="page-title">定时作业</h1>
-          <p class="page-subtitle">Cron 调度、启停、立即执行与执行时间。修改后由作业服务自动跟进。</p>
+          <h1 class="page-title">{{ 'tools.entryCron' | t }}</h1>
+          <p class="page-subtitle">{{ 'cron.subtitle' | t }}</p>
         </div>
         <div class="page-actions">
-          <button nz-button type="button" (click)="load()" [nzLoading]="loading"><span nz-icon nzType="reload"></span>刷新</button>
+          <button nz-button type="button" (click)="load()" [nzLoading]="loading"><span nz-icon nzType="reload"></span>{{ 'register.captchaRefresh' | t }}</button>
           @if (canAdd) {
-            <button nz-button nzType="primary" type="button" (click)="openAdd()"><span nz-icon nzType="plus"></span>新增作业</button>
+            <button nz-button nzType="primary" type="button" (click)="openAdd()"><span nz-icon nzType="plus"></span>{{ 'cron.add' | t }}</button>
           }
         </div>
       </div>
 
       @if (errorMessage) {
         <nz-alert nzType="error" [nzMessage]="errorMessage" nzShowIcon class="section-gap">
-          <button nz-button nzSize="small" type="button" (click)="load()">重试</button>
+          <button nz-button nzSize="small" type="button" (click)="load()">{{ 'common.retry' | t }}</button>
         </nz-alert>
       }
 
@@ -132,12 +135,12 @@ function toRow(row: Record<string, unknown>): CronJobRow {
           <nz-table [nzData]="rows" nzSize="small" [nzShowPagination]="false" [nzFrontPagination]="false">
             <thead>
               <tr>
-                <th>名称</th>
+                <th>{{ 'common.name' | t }}</th>
                 <th nzWidth="170px">Cron</th>
-                <th nzWidth="90px">启用</th>
-                <th nzWidth="170px">上次执行</th>
-                <th nzWidth="170px">下次执行</th>
-                <th nzWidth="240px">操作</th>
+                <th nzWidth="90px">{{ 'common.enable' | t }}</th>
+                <th nzWidth="170px">{{ 'cron.lastRun' | t }}</th>
+                <th nzWidth="170px">{{ 'cron.nextRun' | t }}</th>
+                <th nzWidth="240px">{{ 'common.operation' | t }}</th>
               </tr>
             </thead>
             <tbody>
@@ -161,9 +164,9 @@ function toRow(row: Record<string, unknown>): CronJobRow {
                   <td>{{ formatDateTime(row.lastTime) || '—' }}</td>
                   <td>{{ formatDateTime(row.nextTime) || '—' }}</td>
                   <td>
-                    <button nz-button nzType="link" nzSize="small" [disabled]="!row.enable" (click)="execute(row)">立即执行</button>
+                    <button nz-button nzType="link" nzSize="small" [disabled]="!row.enable" (click)="execute(row)">{{ 'cron.runNow' | t }}</button>
                     @if (canEdit) {
-                      <button nz-button nzType="link" nzSize="small" (click)="openEdit(row)">编辑</button>
+                      <button nz-button nzType="link" nzSize="small" (click)="openEdit(row)">{{ 'common.edit' | t }}</button>
                     }
                     @if (canDelete) {
                       <button
@@ -172,9 +175,9 @@ function toRow(row: Record<string, unknown>): CronJobRow {
                         nzDanger
                         nzSize="small"
                         nz-popconfirm
-                        nzPopconfirmTitle="确认删除该作业？不可恢复"
+                        [nzPopconfirmTitle]="'cron.deleteConfirm' | t"
                         (nzOnConfirm)="remove(row)"
-                      >删除</button>
+                      >{{ 'permission.flagDelete' | t }}</button>
                     }
                   </td>
                 </tr>
@@ -182,17 +185,17 @@ function toRow(row: Record<string, unknown>): CronJobRow {
             </tbody>
           </nz-table>
           @if (!rows.length && !loading && !errorMessage) {
-            <nz-empty nzNotFoundContent="暂无定时作业"></nz-empty>
+            <nz-empty [nzNotFoundContent]="'cron.empty' | t"></nz-empty>
           }
         </nz-spin>
       </nz-card>
 
       <nz-modal
         [nzVisible]="formVisible"
-        [nzTitle]="form.id ? '编辑作业' : '新增作业'"
+        [nzTitle]="form.id ? ('cron.editTitle' | t) : ('cron.add' | t)"
         [nzOkLoading]="saving"
-        nzOkText="保存"
-        nzCancelText="取消"
+        [nzOkText]="'common.save' | t"
+        [nzCancelText]="'common.cancel' | t"
         (nzOnCancel)="formVisible = false"
         (nzOnOk)="save()"
         [nzWidth]="640"
@@ -204,54 +207,54 @@ function toRow(row: Record<string, unknown>): CronJobRow {
           <form nz-form nzLayout="vertical">
             <div class="form-grid">
               <nz-form-item>
-                <nz-form-label nzRequired>名称</nz-form-label>
+                <nz-form-label nzRequired>{{ 'common.name' | t }}</nz-form-label>
                 <nz-form-control>
-                  <input nz-input [(ngModel)]="form.name" name="name" placeholder="唯一名称，如 LogArchive" />
+                  <input nz-input [(ngModel)]="form.name" name="name" [placeholder]="'cron.namePlaceholder' | t" />
                 </nz-form-control>
               </nz-form-item>
               <nz-form-item>
-                <nz-form-label>显示名</nz-form-label>
+                <nz-form-label>{{ 'cron.displayName' | t }}</nz-form-label>
                 <nz-form-control>
-                  <input nz-input [(ngModel)]="form.displayName" name="displayName" placeholder="界面展示名称" />
+                  <input nz-input [(ngModel)]="form.displayName" name="displayName" [placeholder]="'cron.displayNamePlaceholder' | t" />
                 </nz-form-control>
               </nz-form-item>
             </div>
             <nz-form-item>
-              <nz-form-label nzRequired>Cron 表达式</nz-form-label>
+              <nz-form-label nzRequired>{{ 'cron.cron' | t }}</nz-form-label>
               <nz-form-control>
-                <input nz-input [(ngModel)]="form.cron" name="cron" placeholder="秒 分 时 日 月 周，如 0 0 2 * * *" />
+                <input nz-input [(ngModel)]="form.cron" name="cron" [placeholder]="'cron.cronPlaceholder' | t" />
               </nz-form-control>
             </nz-form-item>
             <nz-form-item>
-              <nz-form-label>命令</nz-form-label>
+              <nz-form-label>{{ 'cron.command' | t }}</nz-form-label>
               <nz-form-control>
-                <input nz-input [(ngModel)]="form.method" name="method" placeholder="ICubeJob 类名或静态方法全名" />
+                <input nz-input [(ngModel)]="form.method" name="method" [placeholder]="'cron.commandPlaceholder' | t" />
               </nz-form-control>
             </nz-form-item>
             <nz-form-item>
-              <nz-form-label>参数</nz-form-label>
+              <nz-form-label>{{ 'cron.argument' | t }}</nz-form-label>
               <nz-form-control>
-                <input nz-input [(ngModel)]="form.argument" name="argument" placeholder="方法参数（时间、网址、SQL 等）" />
+                <input nz-input [(ngModel)]="form.argument" name="argument" [placeholder]="'cron.argumentPlaceholder' | t" />
               </nz-form-control>
             </nz-form-item>
             <div class="form-grid">
               <nz-form-item>
-                <nz-form-label>启用</nz-form-label>
+                <nz-form-label>{{ 'common.enable' | t }}</nz-form-label>
                 <nz-form-control>
                   <nz-switch [(ngModel)]="form.enable" name="enable"></nz-switch>
                 </nz-form-control>
               </nz-form-item>
               <nz-form-item>
-                <nz-form-label>启用日志</nz-form-label>
+                <nz-form-label>{{ 'cron.enableLog' | t }}</nz-form-label>
                 <nz-form-control>
                   <nz-switch [(ngModel)]="form.enableLog" name="enableLog"></nz-switch>
                 </nz-form-control>
               </nz-form-item>
             </div>
             <nz-form-item>
-              <nz-form-label>备注</nz-form-label>
+              <nz-form-label>{{ 'common.remark' | t }}</nz-form-label>
               <nz-form-control>
-                <textarea nz-input rows="2" [(ngModel)]="form.remark" name="remark" placeholder="用途说明"></textarea>
+                <textarea nz-input rows="2" [(ngModel)]="form.remark" name="remark" [placeholder]="'cron.remarkPlaceholder' | t"></textarea>
               </nz-form-control>
             </nz-form-item>
           </form>
@@ -297,6 +300,7 @@ export class CronJobComponent implements OnInit {
     private api: ApiService,
     private userService: UserService,
     private message: NzMessageService,
+    private i18n: I18nService,
   ) {}
 
   ngOnInit() {
@@ -321,7 +325,7 @@ export class CronJobComponent implements OnInit {
       const list = (res.data ?? []) as Record<string, unknown>[];
       this.rows = list.map(toRow);
     } catch (error) {
-      this.errorMessage = resolveError(error).message || '作业列表加载失败';
+      this.errorMessage = resolveError(error).message || this.i18n.t('cron.errLoadFailed');
       this.rows = [];
     } finally {
       this.loading = false;
@@ -336,10 +340,10 @@ export class CronJobComponent implements OnInit {
     this.busy.add(row.id);
     try {
       await this.api.page.update('/Cube/CronJob', { enable }, row.id);
-      this.message.success(enable ? '作业已启用' : '作业已停用');
+      this.message.success(enable ? this.i18n.t('cron.msgEnabled') : this.i18n.t('cron.msgDisabled'));
     } catch (error) {
       row.enable = previous;
-      this.message.error(resolveError(error).message || '操作失败');
+      this.message.error(resolveError(error).message || this.i18n.t('common.failed'));
     } finally {
       this.busy.delete(row.id);
     }
@@ -352,10 +356,10 @@ export class CronJobComponent implements OnInit {
     try {
       const res = await this.api.api.client.post(`/api/Cube/CronJob/ExecuteNow/${row.id}`);
       const body = res.data as { message?: string } | undefined;
-      this.message.success(body?.message || '已加入执行队列');
+      this.message.success(body?.message || this.i18n.t('cron.msgQueued'));
       await this.load();
     } catch (error) {
-      this.message.error(resolveError(error).message || '执行失败');
+      this.message.error(resolveError(error).message || this.i18n.t('cron.errExecFailed'));
     } finally {
       this.busy.delete(row.id);
     }
@@ -388,7 +392,7 @@ export class CronJobComponent implements OnInit {
     const name = (this.form.name ?? '').trim();
     const cron = (this.form.cron ?? '').trim();
     if (!name || !cron) {
-      this.formError = '名称与 Cron 表达式为必填项';
+      this.formError = this.i18n.t('cron.errFormRequired');
       return;
     }
     this.saving = true;
@@ -406,11 +410,11 @@ export class CronJobComponent implements OnInit {
     try {
       if (this.form.id) await this.api.page.update('/Cube/CronJob', data, this.form.id);
       else await this.api.page.add('/Cube/CronJob', data);
-      this.message.success(this.form.id ? '作业已保存' : '作业已创建');
+      this.message.success(this.form.id ? this.i18n.t('cron.msgSaved') : this.i18n.t('cron.msgCreated'));
       this.formVisible = false;
       await this.load();
     } catch (error) {
-      this.formError = resolveError(error).message || '保存失败';
+      this.formError = resolveError(error).message || this.i18n.t('common.saveFailed');
     } finally {
       this.saving = false;
     }
@@ -419,10 +423,10 @@ export class CronJobComponent implements OnInit {
   async remove(row: CronJobRow) {
     try {
       await this.api.page.remove('/Cube/CronJob', row.id);
-      this.message.success('作业已删除');
+      this.message.success(this.i18n.t('cron.msgDeleted'));
       await this.load();
     } catch (error) {
-      this.message.error(resolveError(error).message || '删除失败');
+      this.message.error(resolveError(error).message || this.i18n.t('common.deleteFailed'));
     }
   }
 }

@@ -24,7 +24,9 @@ import type { BindsResult, LoginConfig, UserBind, UserInfo } from '@newlifex/cub
 import { ApiService } from '../../services/api.service';
 import { UserService } from '../../services/user.service';
 import { AiService } from '../../services/ai.service';
+import { I18nService } from '../../services/i18n.service';
 import { validateChangePassword, type PasswordSecurity } from '../../utils/password';
+import { TranslatePipe } from '../../utils/translate.pipe';
 
 @Component({
   selector: 'app-security',
@@ -48,69 +50,70 @@ import { validateChangePassword, type PasswordSecurity } from '../../utils/passw
     NzGridModule,
     NzIconModule,
     NzSpinModule,
-    NzSpaceModule
+    NzSpaceModule,  
+    TranslatePipe,
   ],
   template: `
     <nz-spin [nzSpinning]="loading">
       <div class="security-page">
-        <nz-card nzTitle="账号安全">
-          <div nz-card-extra><a nz-button routerLink="/profile">个人资料</a></div>
+        <nz-card [nzTitle]="'security.title' | t">
+          <div nz-card-extra><a nz-button routerLink="/profile">{{ 'profile.title' | t }}</a></div>
           <nz-descriptions nzBordered [nzColumn]="2">
-            <nz-descriptions-item nzTitle="用户名">{{ profile?.name || '-' }}</nz-descriptions-item>
-            <nz-descriptions-item nzTitle="角色">{{ profile?.roleName || '-' }}</nz-descriptions-item>
-            <nz-descriptions-item nzTitle="邮箱">
-              {{ profile?.mail || '未绑定' }}
+            <nz-descriptions-item [nzTitle]="'common.username' | t">{{ profile?.name || '-' }}</nz-descriptions-item>
+            <nz-descriptions-item [nzTitle]="'common.role' | t">{{ profile?.roleName || '-' }}</nz-descriptions-item>
+            <nz-descriptions-item [nzTitle]="'common.email' | t">
+              {{ profile?.mail || ('common.unbound' | t) }}
               @if (profile?.mail) {
                 <nz-tag [nzColor]="profile!.mailVerified ? 'success' : 'warning'">
-                  {{ profile!.mailVerified ? '已验证' : '未验证' }}
+                  {{ profile!.mailVerified ? ('common.verified' | t) : ('common.unverified' | t) }}
                 </nz-tag>
               }
             </nz-descriptions-item>
-            <nz-descriptions-item nzTitle="手机">
-              {{ profile?.mobile || '未绑定' }}
+            <nz-descriptions-item [nzTitle]="'common.mobile' | t">
+              {{ profile?.mobile || ('common.unbound' | t) }}
               @if (profile?.mobile) {
                 <nz-tag [nzColor]="profile!.mobileVerified ? 'success' : 'warning'">
-                  {{ profile!.mobileVerified ? '已验证' : '未验证' }}
+                  {{ profile!.mobileVerified ? ('common.verified' | t) : ('common.unverified' | t) }}
                 </nz-tag>
               }
             </nz-descriptions-item>
           </nz-descriptions>
 
-          <nz-divider nzText="验证 / 更换联系方式" nzOrientation="left"></nz-divider>
+          <nz-divider [nzText]="'security.contactTitle' | t" nzOrientation="left"></nz-divider>
           <form nz-form nzLayout="inline">
             <nz-form-item>
-              <nz-form-label>渠道</nz-form-label>
+              <nz-form-label>{{ 'common.channel' | t }}</nz-form-label>
               <nz-form-control>
                 <nz-select [(ngModel)]="contactChannel" name="contactChannel" style="width: 110px">
-                  <nz-option nzValue="mail" nzLabel="邮箱"></nz-option>
-                  <nz-option nzValue="sms" nzLabel="手机"></nz-option>
+                  <nz-option nzValue="mail" [nzLabel]="'common.email' | t"></nz-option>
+                  <nz-option nzValue="sms" [nzLabel]="'common.mobile' | t"></nz-option>
                 </nz-select>
               </nz-form-control>
             </nz-form-item>
             <nz-form-item>
-              <nz-form-label>新账号</nz-form-label>
+              <nz-form-label>{{ 'security.newAccount' | t }}</nz-form-label>
               <nz-form-control>
-                <input nz-input [(ngModel)]="contactAccount" name="contactAccount" placeholder="请输入邮箱或手机号" style="width: 220px" />
+                <input nz-input [(ngModel)]="contactAccount" name="contactAccount" [placeholder]="'activate.accountPlaceholder' | t" style="width: 220px" />
               </nz-form-control>
             </nz-form-item>
             <nz-form-item>
-              <nz-form-label>验证码</nz-form-label>
+              <nz-form-label>{{ 'common.code' | t }}</nz-form-label>
               <nz-form-control>
                 <div class="inline-code">
-                  <input nz-input [(ngModel)]="contactCode" name="contactCode" placeholder="验证码" style="width: 120px" />
+                  <input nz-input [(ngModel)]="contactCode" name="contactCode" [placeholder]="'common.code' | t" style="width: 120px" />
                   <button nz-button type="button" [disabled]="contactCountdown > 0" (click)="sendContactCode()">
-                    {{ contactCountdown > 0 ? contactCountdown + 's' : '获取验证码' }}
+                    {{ contactCountdown > 0 ? contactCountdown + 's' : ('common.getCode' | t) }}
                   </button>
                 </div>
               </nz-form-control>
             </nz-form-item>
             <nz-form-item>
-              <button nz-button nzType="primary" [nzLoading]="verifying" (click)="verifyContact()">提交验证</button>
+              <button nz-button nzType="primary" [nzLoading]="verifying" (click)="verifyContact()">{{ 'security.verify' | t }}</button>
             </nz-form-item>
           </form>
         </nz-card>
 
-        <nz-card nzTitle="修改密码">
+        <nz-card [nzTitle]="'security.changeTitle' | t">
           @if (passwordError) {
             <nz-alert nzType="error" [nzMessage]="passwordError" nzShowIcon style="margin-bottom: 12px"></nz-alert>
           }
@@ -118,15 +121,15 @@ import { validateChangePassword, type PasswordSecurity } from '../../utils/passw
             <div nz-row [nzGutter]="16">
               <div nz-col [nzXs]="24" [nzSm]="8">
                 <nz-form-item>
-                  <nz-form-label>原密码</nz-form-label>
+                  <nz-form-label>{{ 'security.oldPassword' | t }}</nz-form-label>
                   <nz-form-control>
-                    <input nz-input type="password" [(ngModel)]="passwordForm.oldPassword" name="oldPassword" placeholder="SSO 登录可留空" />
+                    <input nz-input type="password" [(ngModel)]="passwordForm.oldPassword" name="oldPassword" [placeholder]="'security.oldPasswordPlaceholder' | t" />
                   </nz-form-control>
                 </nz-form-item>
               </div>
               <div nz-col [nzXs]="24" [nzSm]="8">
                 <nz-form-item>
-                  <nz-form-label>新密码</nz-form-label>
+                  <nz-form-label>{{ 'common.newPassword' | t }}</nz-form-label>
                   <nz-form-control>
                     <input nz-input type="password" [(ngModel)]="passwordForm.newPassword" name="newPassword" />
                   </nz-form-control>
@@ -134,46 +137,46 @@ import { validateChangePassword, type PasswordSecurity } from '../../utils/passw
               </div>
               <div nz-col [nzXs]="24" [nzSm]="8">
                 <nz-form-item>
-                  <nz-form-label>确认新密码</nz-form-label>
+                  <nz-form-label>{{ 'security.newPasswordConfirm' | t }}</nz-form-label>
                   <nz-form-control>
                     <input nz-input type="password" [(ngModel)]="passwordForm.newPassword2" name="newPassword2" />
                   </nz-form-control>
                 </nz-form-item>
               </div>
             </div>
-            <button nz-button nzType="primary" [nzLoading]="changing" (click)="changePassword()">修改密码</button>
+            <button nz-button nzType="primary" [nzLoading]="changing" (click)="changePassword()">{{ 'security.changeTitle' | t }}</button>
           </form>
         </nz-card>
 
-        <nz-card nzTitle="二步验证（MFA）">
+        <nz-card [nzTitle]="'security.mfaTitle' | t">
           <nz-space nzDirection="vertical" style="width: 100%">
             @if (!mfaAvailable) {
-              <nz-alert nzType="info" nzMessage="站点未开放二步验证" nzShowIcon></nz-alert>
+              <nz-alert nzType="info" [nzMessage]="'security.mfaUnavailable' | t" nzShowIcon></nz-alert>
             } @else {
               <div class="security-row">
-                <span>状态：</span>
-                <nz-tag [nzColor]="mfaEnabled ? 'success' : 'default'">{{ mfaEnabled ? '已开启' : '未开启' }}</nz-tag>
+                <span>{{ 'security.status' | t }}</span>
+                <nz-tag [nzColor]="mfaEnabled ? 'success' : 'default'">{{ mfaEnabled ? ('common.on' | t) : ('common.off' | t) }}</nz-tag>
                 @if (!mfaEnabled) {
-                  <button nz-button nzType="primary" nzSize="small" [nzLoading]="mfaLoading" (click)="startMfaSetup()">启用</button>
+                  <button nz-button nzType="primary" nzSize="small" [nzLoading]="mfaLoading" (click)="startMfaSetup()">{{ 'common.enable' | t }}</button>
                 } @else {
-                  <button nz-button nzType="primary" nzDanger nzSize="small" (click)="mfaDisableVisible = true">禁用</button>
+                  <button nz-button nzType="primary" nzDanger nzSize="small" (click)="mfaDisableVisible = true">{{ 'common.disable' | t }}</button>
                 }
               </div>
             }
           </nz-space>
         </nz-card>
 
-        <nz-card nzTitle="第三方账号绑定">
+        <nz-card [nzTitle]="'security.bindsTitle' | t">
           @if (!binds?.connects?.length) {
-            <p class="muted">暂无已绑定账号</p>
+            <p class="muted">{{ 'security.noBinds' | t }}</p>
           } @else {
             <nz-table [nzData]="binds!.connects!" nzSize="small" [nzShowPagination]="false">
               <thead>
                 <tr>
-                  <th>平台</th>
-                  <th>昵称</th>
-                  <th>绑定时间</th>
-                  <th nzWidth="90px">操作</th>
+                  <th>{{ 'security.platform' | t }}</th>
+                  <th>{{ 'profile.nickname' | t }}</th>
+                  <th>{{ 'security.bindTime' | t }}</th>
+                  <th nzWidth="90px">{{ 'common.operation' | t }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -183,7 +186,7 @@ import { validateChangePassword, type PasswordSecurity } from '../../utils/passw
                     <td>{{ row.nickName || '-' }}</td>
                     <td>{{ row.createTime || '-' }}</td>
                     <td>
-                      <button nz-button nzType="link" nzDanger nzSize="small" nz-popconfirm nzPopconfirmTitle="确认解绑该第三方账号？" (nzOnConfirm)="unbind(row)">解绑</button>
+                      <button nz-button nzType="link" nzDanger nzSize="small" nz-popconfirm [nzPopconfirmTitle]="'security.unbindConfirm' | t" (nzOnConfirm)="unbind(row)">{{ 'security.unbind' | t }}</button>
                     </td>
                   </tr>
                 }
@@ -192,7 +195,7 @@ import { validateChangePassword, type PasswordSecurity } from '../../utils/passw
           }
           @if (binds?.oAuthItems?.length) {
             <div class="bind-platforms">
-              <span class="muted">可绑定平台：</span>
+              <span class="muted">{{ 'security.bindable' | t }}</span>
               @for (item of binds!.oAuthItems!; track item.name) {
                 <a nz-button nzSize="small" [href]="bindUrl(item.name)" target="_self">
                   <span nz-icon nzType="link"></span>{{ item.nickName || item.name }}
@@ -202,42 +205,42 @@ import { validateChangePassword, type PasswordSecurity } from '../../utils/passw
           }
         </nz-card>
 
-        <nz-card nzTitle="注销账号" class="danger-card">
-          <nz-alert nzType="error" nzMessage="注销账号不可恢复：账号将被禁用，个性化数据将被清空" nzShowIcon></nz-alert>
-          <button nz-button nzType="primary" nzDanger style="margin-top: 12px" [nzLoading]="closing" (click)="closeVisible = true">注销账号</button>
+        <nz-card [nzTitle]="'security.closeTitle' | t" class="danger-card">
+          <nz-alert nzType="error" [nzMessage]="'security.closeWarning' | t" nzShowIcon></nz-alert>
+          <button nz-button nzType="primary" nzDanger style="margin-top: 12px" [nzLoading]="closing" (click)="closeVisible = true">{{ 'security.closeTitle' | t }}</button>
         </nz-card>
       </div>
     </nz-spin>
 
-    <nz-modal [(nzVisible)]="mfaSetupVisible" nzTitle="启用二步验证" [nzFooter]="null" [nzWidth]="520">
+    <nz-modal [(nzVisible)]="mfaSetupVisible" [nzTitle]="'security.mfaSetupTitle' | t" [nzFooter]="null" [nzWidth]="520">
       <ng-container *nzModalContent>
-        <nz-alert nzType="info" nzMessage="使用 Authenticator App 扫描或手动录入密钥后，输入第一个验证码完成启用" nzShowIcon style="margin-bottom: 12px"></nz-alert>
+        <nz-alert nzType="info" [nzMessage]="'security.mfaSetupHint' | t" nzShowIcon style="margin-bottom: 12px"></nz-alert>
         @if (mfaQrCodeUri) {
-          <p class="muted">二维码 URI</p>
+          <p class="muted">{{ 'security.qrUri' | t }}</p>
           <textarea nz-input cdkTextareaAutosize [cdkAutosizeMinRows]="2" [ngModel]="mfaQrCodeUri" name="mfaUri" readonly></textarea>
         }
-        <p class="muted">密钥：<strong>{{ mfaSecret }}</strong></p>
-        <input nz-input [(ngModel)]="mfaCode" name="mfaCode" placeholder="请输入 6 位验证码" style="margin-bottom: 12px" />
+        <p class="muted">{{ 'security.secret' | t }}<strong>{{ mfaSecret }}</strong></p>
+        <input nz-input [(ngModel)]="mfaCode" name="mfaCode" [placeholder]="'security.mfaCodePlaceholder' | t" style="margin-bottom: 12px" />
         <div class="modal-actions">
-          <button nz-button nzType="primary" [nzLoading]="mfaActivating" (click)="activateMfa()">确认启用</button>
-          <button nz-button (click)="mfaSetupVisible = false">取消</button>
+          <button nz-button nzType="primary" [nzLoading]="mfaActivating" (click)="activateMfa()">{{ 'security.mfaConfirm' | t }}</button>
+          <button nz-button (click)="mfaSetupVisible = false">{{ 'common.cancel' | t }}</button>
         </div>
       </ng-container>
     </nz-modal>
 
-    <nz-modal [(nzVisible)]="mfaDisableVisible" nzTitle="禁用二步验证" [nzOkLoading]="mfaDisabling" (nzOnOk)="disableMfa()" [nzWidth]="440">
+    <nz-modal [(nzVisible)]="mfaDisableVisible" [nzTitle]="'security.mfaDisableTitle' | t" [nzOkLoading]="mfaDisabling" (nzOnOk)="disableMfa()" [nzWidth]="440">
       <ng-container *nzModalContent>
-        <p class="muted">请输入当前验证码确认禁用</p>
-        <input nz-input [(ngModel)]="mfaCode" name="mfaDisableCode" placeholder="请输入当前验证码" />
+        <p class="muted">{{ 'security.mfaDisableHint' | t }}</p>
+        <input nz-input [(ngModel)]="mfaCode" name="mfaDisableCode" [placeholder]="'security.mfaDisablePlaceholder' | t" />
       </ng-container>
     </nz-modal>
 
-    <nz-modal [(nzVisible)]="closeVisible" nzTitle="注销账号" [nzOkDanger]="true" nzOkText="永久注销"
+    <nz-modal [(nzVisible)]="closeVisible" [nzTitle]="'security.closeTitle' | t" [nzOkDanger]="true" [nzOkText]="'security.closePermanent' | t"
       [nzOkLoading]="closing" [nzOkDisabled]="!canCloseAccount" (nzOnOk)="closeAccount()" [nzWidth]="480">
       <ng-container *nzModalContent>
-        <nz-alert nzType="error" nzMessage="此操作不可恢复，请输入登录名确认" nzShowIcon style="margin-bottom: 12px"></nz-alert>
-        <p class="muted">当前账号：<strong>{{ profile?.name || userService.displayName() || '-' }}</strong></p>
-        <input nz-input [(ngModel)]="closeConfirm" placeholder="请输入登录名以确认" autocomplete="off" />
+        <nz-alert nzType="error" [nzMessage]="'security.closeConfirmHint' | t" nzShowIcon style="margin-bottom: 12px"></nz-alert>
+        <p class="muted">{{ 'security.currentAccount' | t }}<strong>{{ profile?.name || userService.displayName() || '-' }}</strong></p>
+        <input nz-input [(ngModel)]="closeConfirm" [placeholder]="'security.closePlaceholder' | t" autocomplete="off" />
       </ng-container>
     </nz-modal>
   `,
@@ -312,6 +315,7 @@ export class SecurityComponent implements OnInit, OnDestroy {
     private ai: AiService,
     private message: NzMessageService,
     private router: Router,
+    private i18n: I18nService,
   ) {}
 
   /** 注销需输入登录名确认 */
@@ -349,7 +353,7 @@ export class SecurityComponent implements OnInit, OnDestroy {
       this.mfaAvailable = statusRes?.data?.available ?? this.config?.security?.mfaAvailable ?? false;
       this.mfaEnabled = statusRes?.data?.enabled ?? false;
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '安全信息加载失败');
+      this.message.error(error instanceof Error ? error.message : this.i18n.t('security.errLoadFailed'));
     } finally {
       this.loading = false;
     }
@@ -357,7 +361,7 @@ export class SecurityComponent implements OnInit, OnDestroy {
 
   async sendContactCode() {
     if (!this.contactAccount.trim()) {
-      this.message.warning('请输入邮箱或手机号');
+      this.message.warning(this.i18n.t('security.errContactRequired'));
       return;
     }
     try {
@@ -367,10 +371,10 @@ export class SecurityComponent implements OnInit, OnDestroy {
         action: 'bind',
       });
       if (res.code !== 0) {
-        this.message.error(res.message || '发送失败');
+        this.message.error(res.message || this.i18n.t('common.sendFailed'));
         return;
       }
-      this.message.success('验证码已发送');
+      this.message.success(this.i18n.t('security.msgCodeSent'));
       this.contactCountdown = 60;
       if (this.timer) clearInterval(this.timer);
       this.timer = setInterval(() => {
@@ -378,13 +382,13 @@ export class SecurityComponent implements OnInit, OnDestroy {
         if (this.contactCountdown <= 0 && this.timer) clearInterval(this.timer);
       }, 1000);
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '发送失败');
+      this.message.error(error instanceof Error ? error.message : this.i18n.t('common.sendFailed'));
     }
   }
 
   async verifyContact() {
     if (!this.contactAccount.trim() || !this.contactCode.trim()) {
-      this.message.warning('请输入新账号与验证码');
+      this.message.warning(this.i18n.t('security.errVerifyInput'));
       return;
     }
     this.verifying = true;
@@ -395,14 +399,14 @@ export class SecurityComponent implements OnInit, OnDestroy {
         code: this.contactCode.trim(),
       });
       if (res.code === 0) {
-        this.message.success('验证成功');
+        this.message.success(this.i18n.t('security.msgVerified'));
         await this.userService.fetchUserInfo();
         await this.load();
       } else {
-        this.message.error(res.message || '验证失败');
+        this.message.error(res.message || this.i18n.t('security.errVerifyFailed'));
       }
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '验证失败');
+      this.message.error(error instanceof Error ? error.message : this.i18n.t('security.errVerifyFailed'));
     } finally {
       this.verifying = false;
     }
@@ -414,6 +418,7 @@ export class SecurityComponent implements OnInit, OnDestroy {
       this.passwordForm.newPassword,
       this.passwordForm.newPassword2,
       this.security,
+      this.i18n.lang(),
     );
     if (errors.newPassword || errors.newPassword2) {
       this.passwordError = errors.newPassword || errors.newPassword2 || '';
@@ -423,13 +428,13 @@ export class SecurityComponent implements OnInit, OnDestroy {
     try {
       const res = await this.api.user.changePassword({ ...this.passwordForm });
       if (res.code === 0) {
-        this.message.success('密码已修改');
+        this.message.success(this.i18n.t('security.msgPasswordChanged'));
         this.passwordForm = { oldPassword: '', newPassword: '', newPassword2: '' };
       } else {
-        this.passwordError = res.message || '修改失败';
+        this.passwordError = res.message || this.i18n.t('security.errChangeFailed');
       }
     } catch (error) {
-      this.passwordError = error instanceof Error ? error.message : '修改失败';
+      this.passwordError = error instanceof Error ? error.message : this.i18n.t('security.errChangeFailed');
     } finally {
       this.changing = false;
     }
@@ -445,10 +450,10 @@ export class SecurityComponent implements OnInit, OnDestroy {
         this.mfaCode = '';
         this.mfaSetupVisible = true;
       } else {
-        this.message.error(res.message || '初始化失败');
+        this.message.error(res.message || this.i18n.t('security.errInitFailed'));
       }
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '初始化失败');
+      this.message.error(error instanceof Error ? error.message : this.i18n.t('security.errInitFailed'));
     } finally {
       this.mfaLoading = false;
     }
@@ -456,21 +461,21 @@ export class SecurityComponent implements OnInit, OnDestroy {
 
   async activateMfa() {
     if (!this.mfaCode.trim()) {
-      this.message.warning('请输入验证码');
+      this.message.warning(this.i18n.t('security.errCodeRequired'));
       return;
     }
     this.mfaActivating = true;
     try {
       const res = await this.api.user.mfaActivate(this.mfaCode.trim());
       if (res.code === 0) {
-        this.message.success(`已启用二步验证，备用码：${(res.data?.backupCodes ?? []).join(' ')}`);
+        this.message.success(this.i18n.t('security.msgMfaEnabled', (res.data?.backupCodes ?? []).join(' ')));
         this.mfaEnabled = true;
         this.mfaSetupVisible = false;
       } else {
-        this.message.error(res.message || '验证失败');
+        this.message.error(res.message || this.i18n.t('security.errVerifyFailed'));
       }
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '验证失败');
+      this.message.error(error instanceof Error ? error.message : this.i18n.t('security.errVerifyFailed'));
     } finally {
       this.mfaActivating = false;
     }
@@ -478,22 +483,22 @@ export class SecurityComponent implements OnInit, OnDestroy {
 
   async disableMfa() {
     if (!this.mfaCode.trim()) {
-      this.message.warning('请输入验证码');
+      this.message.warning(this.i18n.t('security.errCodeRequired'));
       return;
     }
     this.mfaDisabling = true;
     try {
       const res = await this.api.user.mfaDisable(this.mfaCode.trim());
       if (res.code === 0) {
-        this.message.success('已禁用二步验证');
+        this.message.success(this.i18n.t('security.msgMfaDisabled'));
         this.mfaEnabled = false;
         this.mfaDisableVisible = false;
         this.mfaCode = '';
       } else {
-        this.message.error(res.message || '禁用失败');
+        this.message.error(res.message || this.i18n.t('security.errDisableFailed'));
       }
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '禁用失败');
+      this.message.error(error instanceof Error ? error.message : this.i18n.t('security.errDisableFailed'));
     } finally {
       this.mfaDisabling = false;
     }
@@ -504,13 +509,13 @@ export class SecurityComponent implements OnInit, OnDestroy {
     try {
       const res = await this.api.user.unbind(row.provider);
       if (res.code === 0) {
-        this.message.success('已解绑');
+        this.message.success(this.i18n.t('security.msgUnbound'));
         this.binds = (await this.api.user.binds()).data ?? this.binds;
       } else {
-        this.message.error(res.message || '解绑失败');
+        this.message.error(res.message || this.i18n.t('security.errUnbindFailed'));
       }
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '解绑失败');
+      this.message.error(error instanceof Error ? error.message : this.i18n.t('security.errUnbindFailed'));
     }
   }
 
@@ -523,22 +528,22 @@ export class SecurityComponent implements OnInit, OnDestroy {
 
   async closeAccount() {
     if (!this.canCloseAccount) {
-      this.message.warning('请输入登录名确认注销');
+      this.message.warning(this.i18n.t('security.errCloseConfirm'));
       return;
     }
     this.closing = true;
     try {
       const res = await this.api.user.closeAccount();
       if (res.code !== 0) {
-        this.message.error(res.message || '注销失败');
+        this.message.error(res.message || this.i18n.t('security.errCloseFailed'));
         return;
       }
       this.closeVisible = false;
-      this.message.success('账号已注销');
+      this.message.success(this.i18n.t('security.msgClosed'));
       await this.userService.logout();
       await this.router.navigate(['/login']);
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '注销失败');
+      this.message.error(error instanceof Error ? error.message : this.i18n.t('security.errCloseFailed'));
     } finally {
       this.closing = false;
     }

@@ -11,6 +11,7 @@ import { NzSpinModule } from 'ng-zorro-antd/spin';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { AdminService } from '../../services/admin.service';
+import { I18nService } from '../../services/i18n.service';
 import { resolveError } from '../../utils/http';
 import {
   PERMISSION_FLAGS,
@@ -21,6 +22,7 @@ import {
   togglePermission,
   type PermissionEditNode,
 } from '../../utils/permission-tree';
+import { TranslatePipe } from '../../utils/translate.pipe';
 
 /**
  * 角色权限树（H-02）。
@@ -41,22 +43,21 @@ import {
     NzEmptyModule,
     NzSpinModule,
     NzTagModule,
+    TranslatePipe,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <div class="page-head">
         <div>
-          <h1 class="page-title">角色权限</h1>
+          <h1 class="page-title">{{ 'permission.title' | t }}</h1>
           <p class="page-subtitle">
-            {{ roleName || ('角色 #' + roleId) }} · 已授权 {{ grantedCount }} 个菜单
+            {{ roleName || ('permission.roleFallback' | t: roleId) }} · {{ 'permission.granted' | t: grantedCount }}
           </p>
         </div>
         <div class="page-actions">
-          <button nz-button routerLink="/admin/settings/core">返回设置中心</button>
-          <button nz-button nzType="primary" [nzLoading]="saving" [disabled]="!roots.length" (click)="save()">
-            保存权限
-          </button>
+          <button nz-button routerLink="/admin/settings/core">{{ 'permission.backSettings' | t }}</button>
+          <button nz-button nzType="primary" [nzLoading]="saving" [disabled]="!roots.length" (click)="save()">{{ 'admin.savePermissions' | t }}</button>
         </div>
       </div>
 
@@ -70,9 +71,9 @@ import {
             <table class="perm-table">
               <thead>
                 <tr>
-                  <th class="perm-name">菜单</th>
+                  <th class="perm-name">{{ 'permission.menu' | t }}</th>
                   @for (flag of flags; track flag.value) {
-                    <th>{{ flag.name }}</th>
+                    <th>{{ flag.key | t }}</th>
                   }
                 </tr>
               </thead>
@@ -87,7 +88,7 @@ import {
                       }
                       {{ node.displayName }}
                       @if (node.mask === 0) {
-                        <nz-tag class="perm-none">未授权</nz-tag>
+                        <nz-tag class="perm-none">{{ 'permission.none' | t }}</nz-tag>
                       }
                     </td>
                     @for (flag of flags; track flag.value) {
@@ -105,10 +106,10 @@ import {
               </tbody>
             </table>
             @if (!grantedCount) {
-              <nz-alert nzType="info" nzMessage="该角色尚未授权任何菜单，勾选权限位后保存。" nzShowIcon style="margin-top: 16px"></nz-alert>
+              <nz-alert nzType="info" [nzMessage]="'permission.emptyHint' | t" nzShowIcon style="margin-top: 16px"></nz-alert>
             }
           } @else if (!loading) {
-            <nz-empty nzNotFoundContent="没有可分配的菜单权限"></nz-empty>
+            <nz-empty [nzNotFoundContent]="'permission.empty' | t"></nz-empty>
           }
         </nz-spin>
       </nz-card>
@@ -162,6 +163,7 @@ export class PermissionComponent implements OnInit {
     private router: Router,
     private admin: AdminService,
     private message: NzMessageService,
+    private i18n: I18nService,
   ) {}
 
   get grantedCount(): number {
@@ -186,7 +188,7 @@ export class PermissionComponent implements OnInit {
       this.roots = buildPermissionTree(res.tree ?? []);
       this.flat = this.flatten(this.roots);
     } catch (error) {
-      this.errorMessage = resolveError(error).message || '权限树加载失败';
+      this.errorMessage = resolveError(error).message || this.i18n.t('permission.errLoadFailed');
     } finally {
       this.loading = false;
     }
@@ -213,16 +215,16 @@ export class PermissionComponent implements OnInit {
 
   async save() {
     if (!hasAnyPermission(this.roots)) {
-      this.message.warning('请至少授予一个权限');
+      this.message.warning(this.i18n.t('permission.errNeedOne'));
       return;
     }
     this.saving = true;
     try {
       await this.admin.savePermission(this.roleId, buildPermissionString(this.roots));
-      this.message.success('权限已保存');
+      this.message.success(this.i18n.t('permission.msgSaved'));
       await this.load();
     } catch (error) {
-      this.message.error(resolveError(error).message || '保存失败');
+      this.message.error(resolveError(error).message || this.i18n.t('common.saveFailed'));
     } finally {
       this.saving = false;
     }

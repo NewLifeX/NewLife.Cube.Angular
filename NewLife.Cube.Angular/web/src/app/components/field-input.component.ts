@@ -33,11 +33,13 @@ import {
   timeSpanUnitOfDescription,
 } from '@newlifex/cube';
 import { ApiService } from '../services/api.service';
+import { I18nService } from '../services/i18n.service';
 import { renderMarkdown } from '../utils/markdown';
 import { resolveError } from '../utils/http';
 import { formatDateTime } from '../utils/format';
 import { attachmentUrl, dictionaryText, multiText, widgetOf } from '../utils/table';
 import { FILE_ACCEPT, IMAGE_ACCEPT, sanitizeHtml, validateUpload } from '../utils/sanitize';
+import { TranslatePipe } from '../utils/translate.pipe';
 
 interface SelectOption {
   value: string;
@@ -109,22 +111,23 @@ const ICON_CHOICES = [
     NzSwitchModule,
     NzTimePickerModule,
     NzTooltipModule,
+    TranslatePipe,
   ],
   template: `
     @if (mode !== 'search' && field.readOnly) {
       <span class="readonly-value">{{ readonlyText }}</span>
     } @else if (mode === 'search' && isBoolean) {
       <nz-radio-group [ngModel]="value ?? ''" (ngModelChange)="valueChange.emit($event)" nzButtonStyle="solid" nzSize="small" style="width: 100%">
-        <label nz-radio-button nzValue="">全部</label>
-        <label nz-radio-button nzValue="true">是</label>
-        <label nz-radio-button nzValue="false">否</label>
+        <label nz-radio-button nzValue="">{{ 'common.all' | t }}</label>
+        <label nz-radio-button nzValue="true">{{ 'common.yes' | t }}</label>
+        <label nz-radio-button nzValue="false">{{ 'common.no' | t }}</label>
       </nz-radio-group>
     } @else if (isSelect) {
       <nz-select
         [ngModel]="selectValue"
         (ngModelChange)="onSelectChange($event)"
         [nzMode]="isMulti ? 'multiple' : 'default'"
-        [nzPlaceHolder]="'请选择' + label"
+        [nzPlaceHolder]="('common.selectPrefix' | t) + label"
         nzAllowClear
         nzShowSearch
         style="width: 100%">
@@ -140,7 +143,7 @@ const ICON_CHOICES = [
               <nz-select
                 [ngModel]="areaPath[level] ?? null"
                 (ngModelChange)="onAreaChange(level, $event)"
-                [nzPlaceHolder]="level === 0 ? '请选择省份' : '请选择下级'"
+                [nzPlaceHolder]="level === 0 ? ('form.selectProvince' | t) : ('form.selectChild' | t)"
                 nzAllowClear
                 style="width: 100%; margin-bottom: 4px">
                 @for (opt of levelOptions; track opt.id) {
@@ -172,41 +175,41 @@ const ICON_CHOICES = [
         }
         @case ('number') {
           <nz-input-number [ngModel]="value ?? null" (ngModelChange)="valueChange.emit($event)"
-            [nzPlaceHolder]="'请输入' + label" [nzStep]="step" style="width: 100%"></nz-input-number>
+            [nzPlaceHolder]="('common.enterPrefix' | t) + label" [nzStep]="step" style="width: 100%"></nz-input-number>
         }
         @case ('mapInput') {
           <nz-input-number [ngModel]="value ?? null" (ngModelChange)="valueChange.emit($event)"
-            [nzPlaceHolder]="'请输入' + label" style="width: 100%"></nz-input-number>
+            [nzPlaceHolder]="('common.enterPrefix' | t) + label" style="width: 100%"></nz-input-number>
         }
         @case ('date') {
           <nz-date-picker [ngModel]="dateValue" (ngModelChange)="valueChange.emit($event)"
-            [nzPlaceHolder]="'请选择' + label" style="width: 100%"></nz-date-picker>
+            [nzPlaceHolder]="('common.selectPrefix' | t) + label" style="width: 100%"></nz-date-picker>
         }
         @case ('datetime') {
           <nz-date-picker [ngModel]="dateValue" (ngModelChange)="valueChange.emit($event)"
-            nzShowTime [nzPlaceHolder]="'请选择' + label" style="width: 100%"></nz-date-picker>
+            nzShowTime [nzPlaceHolder]="('common.selectPrefix' | t) + label" style="width: 100%"></nz-date-picker>
         }
         @case ('time') {
           <nz-time-picker [ngModel]="dateValue" (ngModelChange)="valueChange.emit($event)"
-            [nzPlaceHolder]="'请选择' + label" style="width: 100%"></nz-time-picker>
+            [nzPlaceHolder]="('common.selectPrefix' | t) + label" style="width: 100%"></nz-time-picker>
         }
         @case ('textarea') {
           <textarea nz-input cdkTextareaAutosize [cdkAutosizeMinRows]="3" [ngModel]="value" (ngModelChange)="valueChange.emit($event)"
-            [placeholder]="'请输入' + label"></textarea>
+            [placeholder]="('common.enterPrefix' | t) + label"></textarea>
         }
         @case ('html') {
           <div class="rich-editor">
             <div class="rich-toolbar">
               <button nz-button nzSize="small" type="button" (click)="showPreview = !showPreview">
-                {{ showPreview ? '编辑' : '预览' }}
+                {{ showPreview ? ('common.edit' | t) : ('form.preview' | t) }}
               </button>
-              <span class="muted">支持基础 HTML 标签，脚本会被清理</span>
+              <span class="muted">{{ 'form.htmlHint' | t }}</span>
             </div>
             @if (showPreview) {
               <div class="rich-preview" [innerHTML]="safeHtml"></div>
             } @else {
               <textarea nz-input cdkTextareaAutosize [cdkAutosizeMinRows]="5" [ngModel]="value" (ngModelChange)="onHtmlChange($event)"
-                [placeholder]="'请输入' + label"></textarea>
+                [placeholder]="('common.enterPrefix' | t) + label"></textarea>
             }
           </div>
         }
@@ -214,24 +217,24 @@ const ICON_CHOICES = [
           <div class="rich-editor">
             <div class="rich-toolbar">
               <button nz-button nzSize="small" type="button" (click)="showPreview = !showPreview">
-                {{ showPreview ? '编辑' : '预览' }}
+                {{ showPreview ? ('common.edit' | t) : ('form.preview' | t) }}
               </button>
-              <span class="muted">支持 Markdown 语法</span>
+              <span class="muted">{{ 'form.markdownHint' | t }}</span>
             </div>
             @if (showPreview) {
               <div class="rich-preview ai-md" [innerHTML]="safeHtml"></div>
             } @else {
               <textarea nz-input cdkTextareaAutosize [cdkAutosizeMinRows]="6" [ngModel]="value" (ngModelChange)="onMarkdownChange($event)"
-                [placeholder]="'请输入' + label"></textarea>
+                [placeholder]="('common.enterPrefix' | t) + label"></textarea>
             }
           </div>
         }
         @case ('json') {
           <div class="json-editor">
             <textarea nz-input cdkTextareaAutosize [cdkAutosizeMinRows]="6" [ngModel]="value" (ngModelChange)="onJsonChange($event)"
-              [placeholder]="'请输入' + label" style="font-family: var(--font-mono)"></textarea>
+              [placeholder]="('common.enterPrefix' | t) + label" style="font-family: var(--font-mono)"></textarea>
             <div class="json-actions">
-              <button nz-button nzSize="small" type="button" (click)="formatJson()">格式化</button>
+              <button nz-button nzSize="small" type="button" (click)="formatJson()">{{ 'form.formatJson' | t }}</button>
               @if (jsonError) {
                 <span class="field-error">{{ jsonError }}</span>
               }
@@ -240,17 +243,17 @@ const ICON_CHOICES = [
         }
         @case ('code') {
           <textarea nz-input cdkTextareaAutosize [cdkAutosizeMinRows]="8" [ngModel]="value" (ngModelChange)="valueChange.emit($event)"
-            [placeholder]="'请输入' + label" style="font-family: var(--font-mono)"></textarea>
+            [placeholder]="('common.enterPrefix' | t) + label" style="font-family: var(--font-mono)"></textarea>
         }
         @case ('password') {
           <input nz-input type="password" [ngModel]="value" (ngModelChange)="valueChange.emit($event)"
-            [placeholder]="'请输入' + label" autocomplete="new-password" />
+            [placeholder]="('common.enterPrefix' | t) + label" autocomplete="new-password" />
         }
         @case ('color') {
           <div class="field-color">
             <span class="field-color__dot" [style.background]="value || '#000000'"></span>
             <input nz-input [ngModel]="value" (ngModelChange)="valueChange.emit($event)"
-              placeholder="颜色值，如 #1677ff" />
+              [placeholder]="'form.colorPlaceholder' | t" />
           </div>
           <div class="color-presets">
             @for (color of colorPresets; track color) {
@@ -261,7 +264,7 @@ const ICON_CHOICES = [
         @case ('icon') {
           <div class="field-icon">
             <span nz-icon [nzType]="value || 'appstore'" class="icon-preview"></span>
-            <nz-select [ngModel]="value" (ngModelChange)="valueChange.emit($event)" nzShowSearch nzAllowClear placeholder="选择图标" style="width: 100%">
+            <nz-select [ngModel]="value" (ngModelChange)="valueChange.emit($event)" nzShowSearch nzAllowClear [nzPlaceHolder]="'form.selectIcon' | t" style="width: 100%">
               @for (icon of iconChoices; track icon) {
                 <nz-option [nzValue]="icon" [nzLabel]="icon"></nz-option>
               }
@@ -273,16 +276,14 @@ const ICON_CHOICES = [
             @if (value) {
               <img class="image-preview" [src]="imageUrl" [alt]="label" />
               <div class="attach-actions">
-                <a nz-button nzSize="small" type="button" [href]="imageUrl" target="_blank" rel="noopener noreferrer">预览</a>
-                <a nz-button nzSize="small" type="button" [href]="imageUrl" [download]="fileName">下载</a>
-                <button nz-button nzSize="small" type="button" nzDanger (click)="valueChange.emit('')">移除</button>
+                <a nz-button nzSize="small" type="button" [href]="imageUrl" target="_blank" rel="noopener noreferrer">{{ 'form.preview' | t }}</a>
+                <a nz-button nzSize="small" type="button" [href]="imageUrl" [download]="fileName">{{ 'common.download' | t }}</a>
+                <button nz-button nzSize="small" type="button" nzDanger (click)="valueChange.emit('')">{{ 'form.remove' | t }}</button>
               </div>
             } @else {
-              <span class="muted">未上传图片</span>
+              <span class="muted">{{ 'form.noImage' | t }}</span>
             }
-            <button nz-button nzSize="small" type="button" [nzLoading]="uploading" (click)="pickFile('image')">
-              上传图片
-            </button>
+            <button nz-button nzSize="small" type="button" [nzLoading]="uploading" (click)="pickFile('image')">{{ 'form.uploadImage' | t }}</button>
           </div>
         }
         @case ('file') {
@@ -290,16 +291,14 @@ const ICON_CHOICES = [
             @if (value) {
               <span class="file-name"><span nz-icon nzType="paper-clip"></span>{{ fileName || value }}</span>
               <div class="attach-actions">
-                <a nz-button nzSize="small" type="button" [href]="fileUrl" target="_blank" rel="noopener noreferrer">预览</a>
-                <a nz-button nzSize="small" type="button" [href]="fileUrl" [download]="fileName">下载</a>
-                <button nz-button nzSize="small" type="button" nzDanger (click)="valueChange.emit('')">移除</button>
+                <a nz-button nzSize="small" type="button" [href]="fileUrl" target="_blank" rel="noopener noreferrer">{{ 'form.preview' | t }}</a>
+                <a nz-button nzSize="small" type="button" [href]="fileUrl" [download]="fileName">{{ 'common.download' | t }}</a>
+                <button nz-button nzSize="small" type="button" nzDanger (click)="valueChange.emit('')">{{ 'form.remove' | t }}</button>
               </div>
             } @else {
-              <span class="muted">未上传附件</span>
+              <span class="muted">{{ 'form.noFile' | t }}</span>
             }
-            <button nz-button nzSize="small" type="button" [nzLoading]="uploading" (click)="pickFile('file')">
-              上传附件
-            </button>
+            <button nz-button nzSize="small" type="button" [nzLoading]="uploading" (click)="pickFile('file')">{{ 'form.uploadFile' | t }}</button>
           </div>
         }
         @case ('readonly') {
@@ -307,7 +306,7 @@ const ICON_CHOICES = [
         }
         @default {
           <input nz-input [ngModel]="value" (ngModelChange)="valueChange.emit($event)"
-            [type]="inputType" [placeholder]="'请输入' + label" [attr.maxlength]="maxLength" />
+            [type]="inputType" [placeholder]="('common.enterPrefix' | t) + label" [attr.maxlength]="maxLength" />
         }
       }
     }
@@ -365,6 +364,7 @@ export class FieldInputComponent implements OnChanges {
     private readonly apiService: ApiService,
     private readonly sanitizer: DomSanitizer,
     private readonly message: NzMessageService,
+    private readonly i18n: I18nService,
   ) {}
 
   get mapping() {
@@ -415,7 +415,7 @@ export class FieldInputComponent implements OnChanges {
   }
 
   get readonlyText(): string {
-    if (this.isBoolean) return this.value ? '是' : '否';
+    if (this.isBoolean) return this.value ? this.i18n.t('common.yes') : this.i18n.t('common.no');
     if (this.field?.dataSource) return dictionaryText(this.field, this.value);
     return this.value == null ? '-' : String(this.value);
   }
@@ -440,7 +440,7 @@ export class FieldInputComponent implements OnChanges {
   get fileName(): string {
     const text = String(this.value ?? '');
     if (!text) return '';
-    if (/^\d+$/.test(text)) return `附件 ${text}`;
+    if (/^\d+$/.test(text)) return this.i18n.t('form.attachment', text);
     const clean = text.split('?')[0].replace(/\\/g, '/');
     return clean.slice(clean.lastIndexOf('/') + 1) || text;
   }
@@ -511,14 +511,14 @@ export class FieldInputComponent implements OnChanges {
 
   get spanPartsList() {
     return [
-      { key: 'hours' as const, value: this.spanParts.hours, max: undefined, step: 1, hint: '时' },
-      { key: 'minutes' as const, value: this.spanParts.minutes, max: 59, step: 1, hint: '分' },
+      { key: 'hours' as const, value: this.spanParts.hours, max: undefined, step: 1, hint: this.i18n.t('form.hour') },
+      { key: 'minutes' as const, value: this.spanParts.minutes, max: 59, step: 1, hint: this.i18n.t('form.minute') },
       {
         key: 'seconds' as const,
         value: this.spanParts.seconds,
         max: 59,
         step: this.spanUnit === 'milliseconds' ? 0.001 : 1,
-        hint: '秒',
+        hint: this.i18n.t('form.second'),
       },
     ];
   }
@@ -615,7 +615,7 @@ export class FieldInputComponent implements OnChanges {
       try {
         JSON.parse(value);
       } catch {
-        this.jsonError = 'JSON 格式不正确';
+        this.jsonError = this.i18n.t('form.jsonInvalid');
       }
     }
     this.valueChange.emit(value);
@@ -627,7 +627,7 @@ export class FieldInputComponent implements OnChanges {
       this.jsonError = '';
       this.valueChange.emit(JSON.stringify(parsed, null, 2));
     } catch {
-      this.jsonError = 'JSON 格式不正确，无法格式化';
+      this.jsonError = this.i18n.t('form.jsonInvalidFormat');
     }
   }
 
@@ -645,11 +645,15 @@ export class FieldInputComponent implements OnChanges {
     const accept = this.uploadKind === 'image' ? IMAGE_ACCEPT : FILE_ACCEPT;
     const check = validateUpload(file, { accept, maxSizeMB: 10 });
     if (!check.ok) {
-      this.message.error(check.reason === 'size' ? `文件超过 10 MB 限制（${check.sizeMB} MB）` : `不支持的文件类型：${check.ext || '未知'}`);
+      this.message.error(
+        check.reason === 'size'
+          ? this.i18n.t('form.uploadTooLargeMb', 10, check.sizeMB)
+          : this.i18n.t('form.uploadTypeError', check.ext || this.i18n.t('common.unknown')),
+      );
       return;
     }
     if (!this.typePath) {
-      this.message.warning('当前字段未绑定实体路径，无法上传');
+      this.message.warning(this.i18n.t('form.uploadNoEntity'));
       return;
     }
     this.uploading = true;
@@ -659,11 +663,11 @@ export class FieldInputComponent implements OnChanges {
       const value = typeof data === 'string'
         ? data
         : data?.filePath ?? data?.path ?? data?.url ?? (data?.attId ? String(data.attId) : '');
-      if (!value) throw new Error('上传成功但未返回文件地址');
+      if (!value) throw new Error(this.i18n.t('form.uploadNoUrl'));
       this.valueChange.emit(value);
-      this.message.success('上传成功');
+      this.message.success(this.i18n.t('form.uploadSuccess'));
     } catch (error) {
-      this.message.error(resolveError(error).message || '上传失败');
+      this.message.error(resolveError(error).message || this.i18n.t('form.uploadFailed'));
     } finally {
       this.uploading = false;
     }
@@ -700,3 +704,4 @@ export class FieldInputComponent implements OnChanges {
     return formatDateTime(this.value);
   }
 }
+

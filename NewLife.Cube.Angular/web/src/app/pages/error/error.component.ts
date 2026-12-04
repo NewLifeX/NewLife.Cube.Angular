@@ -50,8 +50,8 @@ import { AppService } from '../../services/app.service';
 })
 export class ErrorPageComponent implements OnInit, OnDestroy {
   status = 404;
-  title = '页面不存在';
-  message = '请求的页面不存在，或已被移动到其它位置。';
+  title = '';
+  message = '';
   resultStatus: 'success' | 'error' | 'info' | 'warning' | '404' | '403' | '500' = '404';
   countdown = 0;
 
@@ -78,31 +78,31 @@ export class ErrorPageComponent implements OnInit, OnDestroy {
     const status = this.status;
     if (status === 403) {
       this.title = this.appService.t('error.403');
-      this.message = '当前账号无权访问该页面，请联系管理员分配权限。';
+      this.message = this.appService.t('error.403Hint');
       this.resultStatus = '403';
     } else if (status === 401) {
       this.title = this.appService.t('error.401');
-      this.message = '登录状态已过期，请重新登录后继续。';
+      this.message = this.appService.t('error.401Hint');
       this.resultStatus = '403';
     } else if (status === 429) {
       this.title = this.appService.t('error.429');
-      this.message = '短时间内请求过多，请稍后再试。';
+      this.message = this.appService.t('error.429Hint');
       this.resultStatus = 'warning';
     } else if (status === 503) {
       this.title = this.appService.t('error.maintenance');
-      this.message = '系统正在维护，请稍后再访问。';
+      this.message = this.appService.t('error.maintenanceHint');
       this.resultStatus = 'warning';
     } else if (status >= 500) {
       this.title = this.appService.t('error.500');
-      this.message = '服务端处理失败，请稍后重试或联系管理员。';
+      this.message = this.appService.t('error.500Hint');
       this.resultStatus = '500';
     } else if (status === 0) {
       this.title = this.appService.t('error.offline');
-      this.message = '网络连接已断开，请检查网络后重试。';
+      this.message = this.appService.t('error.offlineHint');
       this.resultStatus = 'warning';
     } else {
       this.title = this.appService.t('error.404');
-      this.message = '请求的页面不存在，或已被移动到其它位置。';
+      this.message = this.appService.t('error.404Hint');
       this.resultStatus = '404';
     }
   }

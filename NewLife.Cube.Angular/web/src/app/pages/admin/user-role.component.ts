@@ -11,8 +11,10 @@ import { NzSpinModule } from 'ng-zorro-antd/spin';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { AdminService } from '../../services/admin.service';
+import { I18nService } from '../../services/i18n.service';
 import { getFieldValue } from '@newlifex/cube';
 import { resolveError } from '../../utils/http';
+import { TranslatePipe } from '../../utils/translate.pipe';
 
 interface RoleOption {
   id: number;
@@ -38,18 +40,19 @@ interface RoleOption {
     NzSelectModule,
     NzSpinModule,
     NzTagModule,
+    TranslatePipe,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <div class="page-head">
         <div>
-          <h1 class="page-title">用户角色</h1>
-          <p class="page-subtitle">{{ userName || ('用户 #' + userId) }} · 主角色与角色组</p>
+          <h1 class="page-title">{{ 'userRole.title' | t }}</h1>
+          <p class="page-subtitle">{{ userName || ('userRole.userFallback' | t: userId) }} · {{ 'userRole.subtitle' | t }}</p>
         </div>
         <div class="page-actions">
-          <button nz-button (click)="back()">返回</button>
-          <button nz-button nzType="primary" [nzLoading]="saving" [disabled]="!roles.length" (click)="save()">保存</button>
+          <button nz-button (click)="back()">{{ 'common.back' | t }}</button>
+          <button nz-button nzType="primary" [nzLoading]="saving" [disabled]="!roles.length" (click)="save()">{{ 'common.save' | t }}</button>
         </div>
       </div>
 
@@ -61,33 +64,33 @@ interface RoleOption {
         <nz-spin [nzSpinning]="loading">
           <form nz-form nzLayout="vertical" style="max-width: 560px">
             <nz-form-item>
-              <nz-form-label nzRequired>主角色</nz-form-label>
+              <nz-form-label nzRequired>{{ 'userRole.primary' | t }}</nz-form-label>
               <nz-form-control>
-                <nz-select [(ngModel)]="roleId" name="roleId" nzPlaceHolder="请选择主角色" nzAllowClear>
+                <nz-select [(ngModel)]="roleId" name="roleId" [nzPlaceHolder]="'userRole.selectPrimary' | t" nzAllowClear>
                   @for (role of roles; track role.id) {
                     <nz-option [nzValue]="role.id" [nzLabel]="role.name"></nz-option>
                   }
                 </nz-select>
-                <div class="field-hint">主角色用于权限判定与显示，只能选择一个。</div>
+                <div class="field-hint">{{ 'userRole.primaryHint' | t }}</div>
               </nz-form-control>
             </nz-form-item>
 
             <nz-form-item>
-              <nz-form-label>角色组</nz-form-label>
+              <nz-form-label>{{ 'userRole.groups' | t }}</nz-form-label>
               <nz-form-control>
-                <nz-select [(ngModel)]="roleIds" name="roleIds" nzMode="multiple" nzPlaceHolder="可附加多个角色" nzAllowClear>
+                <nz-select [(ngModel)]="roleIds" name="roleIds" nzMode="multiple" [nzPlaceHolder]="'userRole.selectGroups' | t" nzAllowClear>
                   @for (role of roles; track role.id) {
                     <nz-option [nzValue]="role.value" [nzLabel]="role.name"></nz-option>
                   }
                 </nz-select>
-                <div class="field-hint">角色组用于叠加权限，主角色本身无需重复勾选。</div>
+                <div class="field-hint">{{ 'userRole.groupsHint' | t }}</div>
               </nz-form-control>
             </nz-form-item>
           </form>
 
           @if (currentRoles.length) {
             <div class="current-roles">
-              <span class="muted">当前角色：</span>
+              <span class="muted">{{ 'userRole.current' | t }}</span>
               @for (role of currentRoles; track role) {
                 <nz-tag>{{ role }}</nz-tag>
               }
@@ -128,6 +131,7 @@ export class UserRoleComponent implements OnInit {
     private router: Router,
     private admin: AdminService,
     private message: NzMessageService,
+    private i18n: I18nService,
   ) {}
 
   async ngOnInit() {
@@ -157,7 +161,7 @@ export class UserRoleComponent implements OnInit {
       const names = String(getFieldValue(user, 'RoleNames') ?? getFieldValue(user, 'RoleName') ?? '');
       this.currentRoles = names.split(',').map((item) => item.trim()).filter(Boolean);
     } catch (error) {
-      this.errorMessage = resolveError(error).message || '用户信息加载失败';
+      this.errorMessage = resolveError(error).message || this.i18n.t('userRole.errLoadFailed');
     } finally {
       this.loading = false;
     }
@@ -172,10 +176,10 @@ export class UserRoleComponent implements OnInit {
         .filter((item) => !!item && Number(item) !== primary)
         .join(',');
       await this.admin.saveUserRoles(this.userId, primary, group);
-      this.message.success('角色已保存');
+      this.message.success(this.i18n.t('userRole.msgSaved'));
       await this.load();
     } catch (error) {
-      this.message.error(resolveError(error).message || '保存失败');
+      this.message.error(resolveError(error).message || this.i18n.t('common.saveFailed'));
     } finally {
       this.saving = false;
     }

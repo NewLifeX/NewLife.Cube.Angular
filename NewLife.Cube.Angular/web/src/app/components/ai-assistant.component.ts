@@ -18,6 +18,7 @@ import { NzCheckboxModule } from 'ng-zorro-antd/checkbox';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { ApiService } from '../services/api.service';
+import { I18nService } from '../services/i18n.service';
 import { AiService } from '../services/ai.service';
 import { renderMarkdown } from '../utils/markdown';
 import { renderMermaidBlocks } from '../utils/mermaid';
@@ -32,6 +33,7 @@ import {
   type AiSseEvent,
 } from '../utils/ai';
 import { languageHeaders, tenantHeaders } from '../utils/auth';
+import { TranslatePipe } from '../utils/translate.pipe';
 
 /** 面板消息 */
 interface AiMessage {
@@ -64,12 +66,14 @@ interface AiFillResult {
 @Component({
   selector: 'app-ai-assistant',
   standalone: true,
-  imports: [FormsModule, NzButtonModule, NzInputModule, NzCheckboxModule, NzTooltipModule],
+  imports: [FormsModule, NzButtonModule, NzInputModule, NzCheckboxModule, NzTooltipModule,
+    TranslatePipe,
+  ],
   template: `
     @if (enabled) {
       <div class="ai-assistant" [class.panel-open]="visible" [style.--ai-primary]="primaryColor" [style.--ai-secondary]="secondaryColor">
         @if (!visible) {
-          <button class="ai-fab" type="button" title="AI 助手" (click)="togglePanel()">
+          <button class="ai-fab" type="button" [title]="'ai.title' | t" (click)="togglePanel()">
             <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
               <g fill="#2ecc71">
                 <circle cx="12" cy="7" r="4.6" />
@@ -85,13 +89,13 @@ interface AiFillResult {
         @if (visible) {
           <div class="ai-panel" [class.maximized]="maximized">
             <div class="ai-panel-header">
-              <span class="ai-title">AI 助手</span>
+              <span class="ai-title">{{ 'ai.title' | t }}</span>
               <div class="ai-actions">
-                <button nz-button nzType="text" nzSize="small" [nz-tooltip]="maximized ? '还原' : '放大'" (click)="toggleMaximize()">
+                <button nz-button nzType="text" nzSize="small" [nz-tooltip]="maximized ? ('ai.restore' | t) : ('ai.maximize' | t)" (click)="toggleMaximize()">
                   {{ maximized ? '🗗' : '⛶' }}
                 </button>
-                <button nz-button nzType="text" nzSize="small" nz-tooltip="清空会话" (click)="clear()">🗑</button>
-                <button nz-button nzType="text" nzSize="small" nz-tooltip="收起" (click)="togglePanel()">✕</button>
+                <button nz-button nzType="text" nzSize="small" [nz-tooltip]="'ai.clear' | t" (click)="clear()">🗑</button>
+                <button nz-button nzType="text" nzSize="small" [nz-tooltip]="'ai.collapse' | t" (click)="togglePanel()">✕</button>
               </div>
             </div>
             <div class="ai-context" [nz-tooltip]="contextLabel">{{ contextLabel }}</div>
@@ -99,11 +103,11 @@ interface AiFillResult {
             <div class="ai-messages" #msgBox>
               @if (!messages.length) {
                 <div class="ai-welcome">
-                  <p>你好，我可以分析当前列表数据、协助填写表单或诊断系统问题。</p>
+                  <p>{{ 'ai.greeting' | t }}</p>
                   <div class="ai-quick">
-                    <button nz-button nzSize="small" nzShape="round" (click)="quick('请分析当前列表数据')">📊 分析列表</button>
-                    <button nz-button nzSize="small" nzShape="round" (click)="quick('请帮我填写当前表单')">📝 智能填表</button>
-                    <button nz-button nzSize="small" nzShape="round" (click)="quick('请诊断系统状态')">🩺 系统诊断</button>
+                    <button nz-button nzSize="small" nzShape="round" (click)="quick(i18n.t('ai.promptAnalyze'))">📊 {{ 'ai.quickAnalyze' | t }}</button>
+                    <button nz-button nzSize="small" nzShape="round" (click)="quick(i18n.t('ai.promptFill'))">📝 {{ 'ai.quickFill' | t }}</button>
+                    <button nz-button nzSize="small" nzShape="round" (click)="quick(i18n.t('ai.promptDiagnose'))">🩺 {{ 'ai.quickDiagnose' | t }}</button>
                   </div>
                 </div>
               }
@@ -119,26 +123,26 @@ interface AiFillResult {
               @for (card of toolCards; track card.id) {
                 <div class="ai-tool" [class.ai-tool-done]="card.status === 'done'" [class.ai-tool-error]="card.status === 'error'">
                   @if (card.status === 'start') {
-                    <span>🔧 正在调用 <b>{{ card.name }}</b>...</span>
+                    <span>🔧 {{ 'ai.calling' | t }} <b>{{ card.name }}</b>...</span>
                   } @else if (card.status === 'done') {
-                    <span>✅ <b>{{ card.name }}</b> 完成</span>
+                    <span>✅ <b>{{ card.name }}</b>{{ 'home.done' | t }}</span>
                   } @else {
-                    <span>❌ <b>{{ card.name }}</b> 失败</span>
+                    <span>❌ <b>{{ card.name }}</b>{{ 'import.failed' | t }}</span>
                   }
                 </div>
               }
             </div>
 
             <div class="ai-panel-footer">
-              <label nz-checkbox [(ngModel)]="think" name="aiThink" nz-tooltip="开启后模型会输出思考过程">深度思考</label>
+              <label nz-checkbox [(ngModel)]="think" name="aiThink" [nz-tooltip]="'ai.deepThinkHint' | t">{{ 'ai.deepThink' | t }}</label>
               <div class="ai-input-row">
                 <input
                   nz-input
                   [(ngModel)]="input"
                   name="aiInput"
-                  placeholder="输入问题，回车发送"
+                  [placeholder]="'ai.placeholder' | t"
                   (keydown.enter)="send()" />
-                <button nz-button nzType="primary" [nzLoading]="streaming" (click)="send()">发送</button>
+                <button nz-button nzType="primary" [nzLoading]="streaming" (click)="send()">{{ 'ai.send' | t }}</button>
               </div>
             </div>
           </div>
@@ -308,6 +312,7 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
     private message: NzMessageService,
     private sanitizer: DomSanitizer,
     private cdr: ChangeDetectorRef,
+    public i18n: I18nService,
   ) {}
 
   ngOnInit() {
@@ -322,7 +327,12 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
   /** 页面上下文 chip：当前路径 + 列表/表单/详情 */
   get contextLabel(): string {
     const ctx = this.ai.pageContext;
-    const kind = ctx.page === 'form' ? (ctx.mode === 'edit' ? '编辑表单' : '新增表单') : ctx.page === 'detail' ? '详情' : '列表';
+    const kind =
+      ctx.page === 'form'
+        ? this.i18n.t(ctx.mode === 'edit' ? 'ai.ctxFormEdit' : 'ai.ctxFormAdd')
+        : ctx.page === 'detail'
+          ? this.i18n.t('ai.ctxDetail')
+          : this.i18n.t('ai.ctxList');
     return `${this.pageKey || location.pathname} · ${kind}`;
   }
 
@@ -473,7 +483,7 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
         }
         throw new Error(msg);
       }
-      if (!resp.body) throw new Error('响应为空');
+      if (!resp.body) throw new Error(this.i18n.t('ai.errEmptyResponse'));
 
       const reader = resp.body.getReader();
       const decoder = new TextDecoder();
@@ -490,10 +500,10 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
       }
     } catch (error) {
       const textError = error instanceof Error ? error.message : String(error);
-      this.updateAssistant(assistant, `⚠️ ${textError}\n\n请确认站点已开启 AI（AISwitch）并配置模型服务。`);
+      this.updateAssistant(assistant, this.i18n.t('ai.warnRetry', textError));
     } finally {
       this.toolCards = this.toolCards.map((card) =>
-        card.status === 'start' ? { ...card, status: 'error' as const, name: card.name + '（已中断）' } : card,
+        card.status === 'start' ? { ...card, status: 'error' as const, name: this.i18n.t('ai.interrupted', card.name) } : card,
       );
       this.streaming = false;
       this.scrollBottom();
@@ -526,7 +536,7 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
         void this.handleRunJs(event);
         break;
       case 'error':
-        this.updateAssistant(assistant, `⚠️ ${event.message || 'AI 调用失败'}`);
+        this.updateAssistant(assistant, `⚠️ ${event.message || this.i18n.t('ai.errCallFailed')}`);
         break;
       default:
         break;
@@ -557,7 +567,7 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
         if (payload?.kind === 'fill_form' && payload.values) {
           if (this.ai.applyFillValues(payload.values)) {
             const names = Object.keys(payload.values).join(', ');
-            this.message.success(`已预填 ${Object.keys(payload.values).length} 个字段（${names}）`);
+            this.message.success(this.i18n.t('ai.msgPrefilled', Object.keys(payload.values).length, names));
           }
         }
       } catch {

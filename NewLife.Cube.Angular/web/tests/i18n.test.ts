@@ -43,15 +43,19 @@ const SAME_AS_EN = new Set([
 ]);
 
 describe('界面词表', () => {
-  it('11 种语言词条齐全且键集合一致', () => {
+  it('简体中文与英文为全量词表，其余语言为子集且无空值', () => {
     const keys = Object.keys(LOCALE_MESSAGES['zh-CN']).sort();
     assert.ok(keys.length >= 185, `词条数偏少：${keys.length}`);
+    assert.deepEqual(Object.keys(LOCALE_MESSAGES['en-US']).sort(), keys, 'en-US 键集合与 zh-CN 不一致');
     for (const lang of LANGUAGES) {
       const table = LOCALE_MESSAGES[lang.code] as Record<string, string> | undefined;
       assert.ok(table, `${lang.code} 词表缺失`);
-      assert.deepEqual(Object.keys(table).sort(), keys, `${lang.code} 键集合不一致`);
-      for (const key of keys) {
+      for (const key of Object.keys(table)) {
+        assert.ok(keys.includes(key), `${lang.code} 存在未知词条 ${key}`);
         assert.ok(table[key]?.trim(), `${lang.code} 缺少 ${key}`);
+      }
+      if (lang.code === 'zh-CN' || lang.code === 'en-US') {
+        assert.deepEqual(Object.keys(table).sort(), keys, `${lang.code} 键集合不一致`);
       }
     }
   });
@@ -61,6 +65,7 @@ describe('界面词表', () => {
     for (const [key, source] of Object.entries(LOCALE_MESSAGES['zh-CN'])) {
       for (const lang of LANGUAGES) {
         const table = LOCALE_MESSAGES[lang.code] as Record<string, string>;
+        if (!(key in table)) continue;
         assert.equal(placeholders(table[key]), placeholders(source), `${lang.code} ${key} 占位符不一致`);
       }
     }
@@ -71,6 +76,7 @@ describe('界面词表', () => {
     for (const code of codes) {
       for (const [key, en] of Object.entries(LOCALE_MESSAGES['en-US'])) {
         if (SAME_AS_EN.has(`${code}:${key}`)) continue;
+        if (!(key in (LOCALE_MESSAGES[code] as Record<string, string>))) continue;
         assert.notEqual(translate(key, code), en, `${code} ${key} 仍是英文`);
       }
     }
@@ -78,6 +84,17 @@ describe('界面词表', () => {
     assert.equal(translate('common.save', 'de-DE'), 'Speichern');
     assert.equal(translate('common.cancel', 'fr-FR'), 'Annuler');
     assert.equal(translate('error.404', 'ru-RU'), 'Страница не найдена');
+  });
+
+  it('缺失词条按 en-US → zh-CN 兜底，不显示 key', () => {
+    // 新增词条只补了 zh-CN / en-US，其余语言应回落到英文
+    for (const code of ['ja-JP', 'de-DE', 'fr-FR', 'ru-RU', 'ar-SA'] as const) {
+      const text = translate('security.changeTitle', code);
+      assert.equal(text, 'Change password', `${code} 未回退英文`);
+      assert.notEqual(text, 'security.changeTitle');
+    }
+    assert.equal(translate('security.changeTitle', 'zh-CN'), '修改密码');
+    assert.equal(translate('security.changeTitle', 'en-US'), 'Change password');
   });
 
   it('语言归一与 RTL 方向', () => {

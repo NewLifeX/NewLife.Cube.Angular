@@ -9,6 +9,14 @@ async function switchLanguage(page: Page, label: string): Promise<void> {
   await Promise.all([page.waitForEvent('load'), item.click()]);
 }
 
+/** 登录页语言下拉：选择目标语言并等待刷新 */
+async function switchLoginLanguage(page: Page, label: string): Promise<void> {
+  await page.locator('[data-testid="login-language"]').click();
+  const item = page.locator('.ant-select-item-option').getByText(label, { exact: true });
+  await expect(item).toBeVisible();
+  await Promise.all([page.waitForEvent('load'), item.click()]);
+}
+
 /** 列表页表头文本（逗号连接），用于断言后端按 Accept-Language 下发的列头 */
 async function headerText(page: Page): Promise<string> {
   return (await page.locator('thead th').allInnerTexts()).join(',');
@@ -83,5 +91,45 @@ test.describe('多语言切换', () => {
     await expect(page.getByRole('columnheader', { name: 'Name', exact: true })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Nickname', exact: true })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Enabled', exact: true })).toBeVisible();
+  });
+
+  test('登录页正文随语言切换：主按钮与副标题本地化', async ({ page }) => {
+    await page.goto('/login');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+    await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
+    await expect(page.getByText('使用用户名、手机号或邮箱登录管理平台')).toBeVisible();
+
+    await switchLoginLanguage(page, 'English');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+    await expect(page.getByText('Sign in with your username, phone number or email')).toBeVisible();
+
+    await switchLoginLanguage(page, '简体中文');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+    await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
+  });
+
+  test('登录后页面正文随语言切换：安全中心与列表工具栏，切回中文恢复', async ({ page }) => {
+    await login(page);
+    await page.goto('/profile/security');
+    await expect(page.locator('.ant-card-head-title', { hasText: '账号安全' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '修改密码', exact: true })).toBeVisible();
+
+    await switchLanguage(page, 'English');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
+    await expect(page.locator('.ant-card-head-title', { hasText: 'Account security' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Change password', exact: true })).toBeVisible();
+
+    // 列表工具栏（动态页模板中的按钮）同样跟随语言
+    await page.goto('/Admin/User');
+    const addButton = page.locator('button:has(.anticon-plus)');
+    await expect(addButton).toContainText('Add');
+    await expect(page.getByRole('columnheader', { name: 'Name', exact: true })).toBeVisible();
+
+    await switchLanguage(page, '简体中文');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+    await expect(addButton).toContainText('新增');
+    await page.goto('/profile/security');
+    await expect(page.getByRole('button', { name: '修改密码', exact: true })).toBeVisible();
   });
 });

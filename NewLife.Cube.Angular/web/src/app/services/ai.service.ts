@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { mergeAiFillValues } from '../utils/ai';
 import { ApiService } from './api.service';
+import { I18nService } from './i18n.service';
 
 /** AI 页面上下文：由列表页写入，AI 助手发送对话时读取 */
 export interface AiPageContext {
@@ -21,7 +22,10 @@ export class AiService {
   private targets: AiFillTarget[] = [];
   private diagnoseController: AbortController | null = null;
 
-  constructor(private api: ApiService) {}
+  constructor(
+    private api: ApiService,
+    private i18n: I18nService,
+  ) {}
 
   /** 更新页面上下文 */
   setPageContext(patch: Partial<AiPageContext>): void {
@@ -87,18 +91,18 @@ export class AiService {
         signal: controller.signal,
       });
       if (!response.ok) {
-        handlers.onError?.(response.status === 403 ? '无权限或 AI 未启用' : `诊断失败（HTTP ${response.status}）`);
+        handlers.onError?.(response.status === 403 ? this.i18n.t('ai.errNoPermission') : this.i18n.t('ai.errDiagnoseHttp', response.status));
         return;
       }
       const contentType = response.headers.get('content-type') ?? '';
       if (contentType.includes('json')) {
         const body = (await response.json().catch(() => null)) as { code?: number; message?: string } | null;
-        handlers.onError?.(body?.message || 'AI 未启用或诊断失败');
+        handlers.onError?.(body?.message || this.i18n.t('ai.errDiagnose'));
         return;
       }
       const reader = response.body?.getReader();
       if (!reader) {
-        handlers.onError?.('浏览器不支持流式响应');
+        handlers.onError?.(this.i18n.t('ai.errNoStream'));
         return;
       }
       const decoder = new TextDecoder();
@@ -128,7 +132,7 @@ export class AiService {
       handlers.onDone?.();
     } catch (error) {
       if ((error as { name?: string })?.name === 'AbortError') return;
-      handlers.onError?.(error instanceof Error ? error.message : '诊断失败');
+      handlers.onError?.(error instanceof Error ? error.message : this.i18n.t('ai.errCallFailed'));
     } finally {
       if (this.diagnoseController === controller) this.diagnoseController = null;
     }

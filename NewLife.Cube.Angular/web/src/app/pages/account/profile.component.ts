@@ -18,8 +18,10 @@ import type { UserInfo } from '@newlifex/cube';
 import { ApiService } from '../../services/api.service';
 import { UserService } from '../../services/user.service';
 import { AiService } from '../../services/ai.service';
+import { I18nService } from '../../services/i18n.service';
 import { formatDateTime } from '../../utils/format';
 import { IMAGE_ACCEPT, validateUpload } from '../../utils/sanitize';
+import { TranslatePipe } from '../../utils/translate.pipe';
 
 @Component({
   selector: 'app-profile',
@@ -37,15 +39,16 @@ import { IMAGE_ACCEPT, validateUpload } from '../../utils/sanitize';
     NzAvatarModule,
     NzAlertModule,
     NzGridModule,
-    NzSpinModule
+    NzSpinModule,  
+    TranslatePipe,
   ],
   template: `
     <nz-spin [nzSpinning]="loading">
-      <nz-card nzTitle="个人资料" class="profile-card">
+      <nz-card [nzTitle]="'profile.title' | t" class="profile-card">
         <div nz-card-extra class="profile-actions">
-          <a nz-button routerLink="/home">返回首页</a>
-          <a nz-button routerLink="/profile/security">安全设置</a>
-          <button nz-button nzType="primary" [nzLoading]="saving" (click)="save()">保存</button>
+          <a nz-button routerLink="/home">{{ 'profile.backHome' | t }}</a>
+          <a nz-button routerLink="/profile/security">{{ 'profile.security' | t }}</a>
+          <button nz-button nzType="primary" [nzLoading]="saving" (click)="save()">{{ 'common.save' | t }}</button>
         </div>
 
         @if (error) {
@@ -55,8 +58,8 @@ import { IMAGE_ACCEPT, validateUpload } from '../../utils/sanitize';
         <div class="avatar-block">
           <nz-avatar [nzSize]="72" [nzSrc]="form.avatar || undefined" [nzText]="initial"></nz-avatar>
           <div class="avatar-actions">
-            <input nz-input [(ngModel)]="form.avatar" placeholder="头像地址" style="width: 320px" />
-            <button nz-button [nzLoading]="uploading" (click)="avatarInput.click()">上传头像</button>
+            <input nz-input [(ngModel)]="form.avatar" [placeholder]="'profile.avatarUrl' | t" style="width: 320px" />
+            <button nz-button [nzLoading]="uploading" (click)="avatarInput.click()">{{ 'profile.uploadAvatar' | t }}</button>
             <input #avatarInput type="file" accept="image/*" class="hidden-input" (change)="onAvatarFile($event)" />
           </div>
         </div>
@@ -65,49 +68,49 @@ import { IMAGE_ACCEPT, validateUpload } from '../../utils/sanitize';
           <div nz-row [nzGutter]="16">
             <div nz-col [nzXs]="24" [nzSm]="12">
               <nz-form-item>
-                <nz-form-label>用户名</nz-form-label>
+                <nz-form-label>{{ 'common.username' | t }}</nz-form-label>
                 <nz-form-control><input nz-input [ngModel]="form.name" name="name" disabled /></nz-form-control>
               </nz-form-item>
             </div>
             <div nz-col [nzXs]="24" [nzSm]="12">
               <nz-form-item>
-                <nz-form-label>角色</nz-form-label>
+                <nz-form-label>{{ 'common.role' | t }}</nz-form-label>
                 <nz-form-control><input nz-input [ngModel]="form.roleName || '-'" name="roleName" disabled /></nz-form-control>
               </nz-form-item>
             </div>
             <div nz-col [nzXs]="24" [nzSm]="12">
               <nz-form-item>
-                <nz-form-label>昵称</nz-form-label>
+                <nz-form-label>{{ 'profile.nickname' | t }}</nz-form-label>
                 <nz-form-control><input nz-input [(ngModel)]="form.displayName" name="displayName" /></nz-form-control>
               </nz-form-item>
             </div>
             <div nz-col [nzXs]="24" [nzSm]="12">
               <nz-form-item>
-                <nz-form-label>性别</nz-form-label>
+                <nz-form-label>{{ 'profile.gender' | t }}</nz-form-label>
                 <nz-form-control>
                   <nz-select [(ngModel)]="form.sex" name="sex" style="width: 100%">
-                    <nz-option [nzValue]="0" nzLabel="未知"></nz-option>
-                    <nz-option [nzValue]="1" nzLabel="男"></nz-option>
-                    <nz-option [nzValue]="2" nzLabel="女"></nz-option>
+                    <nz-option [nzValue]="0" [nzLabel]="'common.unknown' | t"></nz-option>
+                    <nz-option [nzValue]="1" [nzLabel]="'profile.genderMale' | t"></nz-option>
+                    <nz-option [nzValue]="2" [nzLabel]="'profile.genderFemale' | t"></nz-option>
                   </nz-select>
                 </nz-form-control>
               </nz-form-item>
             </div>
             <div nz-col [nzXs]="24" [nzSm]="12">
               <nz-form-item>
-                <nz-form-label>邮箱</nz-form-label>
-                <nz-form-control><input nz-input [(ngModel)]="form.mail" name="mail" placeholder="请输入邮箱" /></nz-form-control>
+                <nz-form-label>{{ 'common.email' | t }}</nz-form-label>
+                <nz-form-control><input nz-input [(ngModel)]="form.mail" name="mail" [placeholder]="'register.mailPlaceholder' | t" /></nz-form-control>
               </nz-form-item>
             </div>
             <div nz-col [nzXs]="24" [nzSm]="12">
               <nz-form-item>
-                <nz-form-label>手机</nz-form-label>
-                <nz-form-control><input nz-input [(ngModel)]="form.mobile" name="mobile" placeholder="请输入手机号" /></nz-form-control>
+                <nz-form-label>{{ 'common.mobile' | t }}</nz-form-label>
+                <nz-form-control><input nz-input [(ngModel)]="form.mobile" name="mobile" [placeholder]="'login.phonePlaceholder' | t" /></nz-form-control>
               </nz-form-item>
             </div>
             <div nz-col [nzXs]="24" [nzSm]="12">
               <nz-form-item>
-                <nz-form-label>生日</nz-form-label>
+                <nz-form-label>{{ 'profile.birthday' | t }}</nz-form-label>
                 <nz-form-control>
                   <nz-date-picker [(ngModel)]="birthday" name="birthday" style="width: 100%"></nz-date-picker>
                 </nz-form-control>
@@ -115,40 +118,40 @@ import { IMAGE_ACCEPT, validateUpload } from '../../utils/sanitize';
             </div>
             <div nz-col [nzXs]="24" [nzSm]="12">
               <nz-form-item>
-                <nz-form-label>注册时间</nz-form-label>
+                <nz-form-label>{{ 'profile.registerTime' | t }}</nz-form-label>
                 <nz-form-control><input nz-input [ngModel]="registerTime" name="registerTime" disabled /></nz-form-control>
               </nz-form-item>
             </div>
             <div nz-col [nzXs]="24" [nzSm]="12">
               <nz-form-item>
-                <nz-form-label>在线状态</nz-form-label>
+                <nz-form-label>{{ 'profile.onlineStatus' | t }}</nz-form-label>
                 <nz-form-control>
                   <span class="status-dot" [class.online]="profileStats.online"></span>
-                  {{ profileStats.online ? '在线' : '离线' }}
+                  {{ profileStats.online ? ('common.online' | t) : ('common.offline' | t) }}
                 </nz-form-control>
               </nz-form-item>
             </div>
             <div nz-col [nzXs]="24" [nzSm]="12">
               <nz-form-item>
-                <nz-form-label>登录次数</nz-form-label>
+                <nz-form-label>{{ 'profile.loginCount' | t }}</nz-form-label>
                 <nz-form-control><input nz-input [ngModel]="profileStats.logins" name="logins" disabled /></nz-form-control>
               </nz-form-item>
             </div>
             <div nz-col [nzXs]="24" [nzSm]="12">
               <nz-form-item>
-                <nz-form-label>上次登录</nz-form-label>
+                <nz-form-label>{{ 'profile.lastLogin' | t }}</nz-form-label>
                 <nz-form-control><input nz-input [ngModel]="profileStats.lastLogin" name="lastLogin" disabled /></nz-form-control>
               </nz-form-item>
             </div>
             <div nz-col [nzXs]="24" [nzSm]="12">
               <nz-form-item>
-                <nz-form-label>上次登录 IP</nz-form-label>
+                <nz-form-label>{{ 'profile.lastLoginIp' | t }}</nz-form-label>
                 <nz-form-control><input nz-input [ngModel]="profileStats.lastLoginIp" name="lastLoginIp" disabled /></nz-form-control>
               </nz-form-item>
             </div>
             <div nz-col [nzSpan]="24">
               <nz-form-item>
-                <nz-form-label>备注</nz-form-label>
+                <nz-form-label>{{ 'common.remark' | t }}</nz-form-label>
                 <nz-form-control>
                   <textarea nz-input cdkTextareaAutosize [cdkAutosizeMinRows]="2" [(ngModel)]="form.remark" name="remark"></textarea>
                 </nz-form-control>
@@ -226,6 +229,7 @@ export class ProfileComponent implements OnInit {
     private userService: UserService,
     private ai: AiService,
     private message: NzMessageService,
+    private i18n: I18nService,
   ) {}
 
   get initial(): string {
@@ -245,7 +249,7 @@ export class ProfileComponent implements OnInit {
       this.applyUser(res.data ?? this.userService.user());
     } catch (error) {
       this.applyUser(this.userService.user());
-      this.error = error instanceof Error ? error.message : '资料加载失败';
+      this.error = error instanceof Error ? error.message : this.i18n.t('profile.loadFailed');
     } finally {
       this.loading = false;
     }
@@ -290,24 +294,28 @@ export class ProfileComponent implements OnInit {
     if (!file) return;
     const check = validateUpload(file, { accept: IMAGE_ACCEPT, maxSizeMB: 5 });
     if (!check.ok) {
-      this.message.error(check.reason === 'size' ? `头像超过 5 MB 限制（${check.sizeMB} MB）` : `不支持的图片类型：${check.ext || '未知'}`);
+      this.message.error(
+        check.reason === 'size'
+          ? this.i18n.t('profile.avatarTooLarge', 5, check.sizeMB)
+          : this.i18n.t('profile.avatarType', check.ext || this.i18n.t('common.unknown')),
+      );
       return;
     }
     this.uploading = true;
     try {
       const res = await this.api.page.uploadFile('/Admin/User', file, {
         id: Number(this.userService.user()?.id ?? 0),
-        title: '头像',
+        title: this.i18n.t('profile.avatarTitle'),
       });
       const path = res.data?.['filePath'];
       if (path) {
         this.form.avatar = String(path);
-        this.message.success('头像已上传，保存后生效');
+        this.message.success(this.i18n.t('profile.avatarUploaded'));
       } else {
-        this.message.error(res.message || '上传失败');
+        this.message.error(res.message || this.i18n.t('profile.uploadFailed'));
       }
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '上传失败');
+      this.message.error(error instanceof Error ? error.message : this.i18n.t('profile.uploadFailed'));
     } finally {
       this.uploading = false;
     }
@@ -328,14 +336,14 @@ export class ProfileComponent implements OnInit {
         remark: this.form.remark || null,
       });
       if (res.code !== 0) {
-        this.error = res.message || '保存失败';
+        this.error = res.message || this.i18n.t('profile.saveFailed');
         return;
       }
-      this.message.success('资料已保存');
+      this.message.success(this.i18n.t('profile.saved'));
       await this.userService.fetchUserInfo();
       this.applyUser(res.data ?? this.userService.user());
     } catch (error) {
-      this.error = error instanceof Error ? error.message : '保存失败';
+      this.error = error instanceof Error ? error.message : this.i18n.t('profile.saveFailed');
     } finally {
       this.saving = false;
     }

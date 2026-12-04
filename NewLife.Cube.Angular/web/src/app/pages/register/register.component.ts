@@ -14,6 +14,7 @@ import type { LoginConfig } from '@newlifex/cube';
 import { AuthLogic } from '@newlifex/cube';
 import { ApiService } from '../../services/api.service';
 import { UserService } from '../../services/user.service';
+import { I18nService } from '../../services/i18n.service';
 import {
   buildRegisterPayload,
   getRegisterErrorMessage,
@@ -27,6 +28,7 @@ import {
   type RegisterMode,
 } from '../../utils/register';
 import { saveTenant } from '../../utils/auth';
+import { TranslatePipe } from '../../utils/translate.pipe';
 
 type NoticeType = 'success' | 'info' | 'warning' | 'error';
 
@@ -41,15 +43,15 @@ interface PendingResult {
   targets: string[];
 }
 
-const modeLabels: Record<RegisterMode, string> = {
-  password: '账号注册',
-  mobile: '手机注册',
-  mail: '邮箱注册',
+const modeLabelKeys: Record<RegisterMode, string> = {
+  password: 'register.modePassword',
+  mobile: 'register.modeMobile',
+  mail: 'register.modeMail',
 };
 
-const channelLabels: Record<string, string> = {
-  mail: '邮箱',
-  sms: '手机短信',
+const channelLabelKeys: Record<string, string> = {
+  mail: 'register.channelMail',
+  sms: 'register.channelSms',
 };
 
 /** Angular 注册页：按后端 LoginConfig.register 能力渲染账号/手机/邮箱注册 */
@@ -64,31 +66,32 @@ const channelLabels: Record<string, string> = {
     NzFormModule,
     NzInputModule,
     NzRadioModule,
-    NzSpinModule
+    NzSpinModule,  
+    TranslatePipe,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div style="display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 24px; box-sizing: border-box; background: linear-gradient(135deg, #1890ff 0%, #722ed1 100%);">
       <nz-card style="width: 460px; max-width: 100%; max-height: 92vh; overflow: auto;" [nzBordered]="false">
-        <div style="text-align: center; font-size: 20px; font-weight: bold; margin-bottom: 24px;">注册账号</div>
+        <div style="text-align: center; font-size: 20px; font-weight: bold; margin-bottom: 24px;">{{ 'register.title' | t }}</div>
 
         @if (loadError) {
           <nz-alert nzType="error" [nzMessage]="loadError" nzShowIcon style="margin-bottom: 16px;"></nz-alert>
-          <button nz-button nzType="primary" nzBlock (click)="loadConfig()">重试</button>
+          <button nz-button nzType="primary" nzBlock (click)="loadConfig()">{{ 'common.retry' | t }}</button>
         } @else if (configLoading) {
           <div style="text-align: center; padding: 24px 0;">
             <nz-spin nzSimple></nz-spin>
           </div>
         } @else if (!registerAvailable) {
-          <nz-alert nzType="warning" nzMessage="系统未开放注册，请联系管理员。" nzShowIcon style="margin-bottom: 16px;"></nz-alert>
+          <nz-alert nzType="warning" [nzMessage]="'register.notOpen' | t" nzShowIcon style="margin-bottom: 16px;"></nz-alert>
         } @else if (pending) {
           <nz-alert nzType="success" [nzMessage]="pending.message" nzShowIcon style="margin-bottom: 16px;"></nz-alert>
           @if (pending.targets.length) {
-            <nz-alert nzType="info" [nzMessage]="'激活信息已发送至：' + pending.targets.join('、')" style="margin-bottom: 16px;"></nz-alert>
+            <nz-alert nzType="info" [nzMessage]="'register.activationSentTo' | t: pending.targets.join('common.listSeparator' | t)" style="margin-bottom: 16px;"></nz-alert>
           } @else if (pendingChannelText) {
-            <nz-alert nzType="info" [nzMessage]="'请查收' + pendingChannelText + '中的激活信息。'" style="margin-bottom: 16px;"></nz-alert>
+            <nz-alert nzType="info" [nzMessage]="'register.checkChannel' | t: pendingChannelText" style="margin-bottom: 16px;"></nz-alert>
           }
-          <button nz-button nzType="primary" nzBlock nzSize="large" (click)="goLogin()">返回登录</button>
+          <button nz-button nzType="primary" nzBlock nzSize="large" (click)="goLogin()">{{ 'register.backLogin' | t }}</button>
         } @else {
           @if (notice) {
             <nz-alert [nzType]="notice.type" [nzMessage]="notice.text" nzShowIcon style="margin-bottom: 16px;"></nz-alert>
@@ -97,18 +100,18 @@ const channelLabels: Record<string, string> = {
           @if (modes.length > 1) {
             <nz-radio-group [(ngModel)]="mode" nzButtonStyle="solid" style="display: block; text-align: center; margin-bottom: 20px;">
               @for (item of modes; track item) {
-                <label nz-radio-button [nzValue]="item">{{ modeLabels[item] }}</label>
+                <label nz-radio-button [nzValue]="item">{{ modeLabels[item] | t }}</label>
               }
             </nz-radio-group>
           } @else {
-            <div style="text-align: center; color: rgba(0, 0, 0, 0.45); margin-bottom: 16px;">{{ modeLabels[mode] }}</div>
+            <div style="text-align: center; color: rgba(0, 0, 0, 0.45); margin-bottom: 16px;">{{ modeLabels[mode] | t }}</div>
           }
 
           <form nz-form (ngSubmit)="handleSubmit()">
             <nz-form-item>
               <nz-form-label>{{ usernameLabel }}</nz-form-label>
               <nz-form-control>
-                <input nz-input [(ngModel)]="form.username" name="username" placeholder="请输入用户名" />
+                <input nz-input [(ngModel)]="form.username" name="username" [placeholder]="'login.usernamePlaceholder' | t" />
                 @if (errors.username) {
                   <div style="color: #ff4d4f; font-size: 12px; margin-top: 4px;">{{ errors.username }}</div>
                 }
@@ -119,7 +122,7 @@ const channelLabels: Record<string, string> = {
               <nz-form-item>
                 <nz-form-label>{{ emailLabel }}</nz-form-label>
                 <nz-form-control>
-                  <input nz-input type="email" [(ngModel)]="form.email" name="email" placeholder="请输入邮箱" />
+                  <input nz-input type="email" [(ngModel)]="form.email" name="email" [placeholder]="'register.mailPlaceholder' | t" />
                   @if (errors.email) {
                     <div style="color: #ff4d4f; font-size: 12px; margin-top: 4px;">{{ errors.email }}</div>
                   }
@@ -131,7 +134,7 @@ const channelLabels: Record<string, string> = {
               <nz-form-item>
                 <nz-form-label>{{ mobileLabel }}</nz-form-label>
                 <nz-form-control>
-                  <input nz-input [(ngModel)]="form.mobile" name="mobile" placeholder="请输入手机号" />
+                  <input nz-input [(ngModel)]="form.mobile" name="mobile" [placeholder]="'login.phonePlaceholder' | t" />
                   @if (errors.mobile) {
                     <div style="color: #ff4d4f; font-size: 12px; margin-top: 4px;">{{ errors.mobile }}</div>
                   }
@@ -144,9 +147,9 @@ const channelLabels: Record<string, string> = {
                 <nz-form-label>{{ codeLabel }}</nz-form-label>
                 <nz-form-control>
                   <div style="display: flex; gap: 8px;">
-                    <input nz-input [(ngModel)]="form.code" name="code" [placeholder]="'请输入' + codeLabel" />
+                    <input nz-input [(ngModel)]="form.code" name="code" [placeholder]="('common.enterPrefix' | t) + codeLabel" />
                     <button nz-button type="button" [nzLoading]="sending" [disabled]="countdown > 0 || sending" (click)="handleSendCode()">
-                      {{ countdown > 0 ? countdown + 's' : '发送验证码' }}
+                      {{ countdown > 0 ? countdown + 's' : ('common.sendCode' | t) }}
                     </button>
                   </div>
                   @if (errors.code) {
@@ -159,7 +162,7 @@ const channelLabels: Record<string, string> = {
             <nz-form-item>
               <nz-form-label>{{ passwordLabel }}</nz-form-label>
               <nz-form-control>
-                <input nz-input type="password" [(ngModel)]="form.password" name="password" placeholder="请输入密码" />
+                <input nz-input type="password" [(ngModel)]="form.password" name="password" [placeholder]="'login.passwordPlaceholder' | t" />
                 @if (errors.password) {
                   <div style="color: #ff4d4f; font-size: 12px; margin-top: 4px;">{{ errors.password }}</div>
                 }
@@ -167,9 +170,9 @@ const channelLabels: Record<string, string> = {
             </nz-form-item>
 
             <nz-form-item>
-              <nz-form-label>确认密码</nz-form-label>
+              <nz-form-label>{{ 'common.confirmPassword' | t }}</nz-form-label>
               <nz-form-control>
-                <input nz-input type="password" [(ngModel)]="form.confirmPassword" name="confirmPassword" placeholder="请再次输入密码" />
+                <input nz-input type="password" [(ngModel)]="form.confirmPassword" name="confirmPassword" [placeholder]="'register.confirmPlaceholder' | t" />
                 @if (errors.confirmPassword) {
                   <div style="color: #ff4d4f; font-size: 12px; margin-top: 4px;">{{ errors.confirmPassword }}</div>
                 }
@@ -178,15 +181,15 @@ const channelLabels: Record<string, string> = {
 
             @if (captchaRequired) {
               <nz-form-item>
-                <nz-form-label>图片验证码</nz-form-label>
+                <nz-form-label>{{ 'register.captchaLabel' | t }}</nz-form-label>
                 <nz-form-control>
                   <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
                     @if (captcha?.image) {
-                      <img [src]="captcha?.image || ''" alt="图片验证码" style="height: 40px; width: 120px; object-fit: contain; border: 1px solid #d9d9d9; border-radius: 4px;" />
+                      <img [src]="captcha?.image || ''" [alt]="'register.captchaLabel' | t" style="height: 40px; width: 120px; object-fit: contain; border: 1px solid #d9d9d9; border-radius: 4px;" />
                     }
-                    <button nz-button type="button" [nzLoading]="captchaLoading" (click)="refreshCaptcha()">刷新</button>
+                    <button nz-button type="button" [nzLoading]="captchaLoading" (click)="refreshCaptcha()">{{ 'register.captchaRefresh' | t }}</button>
                   </div>
-                  <input nz-input [(ngModel)]="form.captchaCode" name="captchaCode" placeholder="请输入图片验证码" />
+                  <input nz-input [(ngModel)]="form.captchaCode" name="captchaCode" [placeholder]="'register.captchaPlaceholder' | t" />
                   @if (errors.captchaCode) {
                     <div style="color: #ff4d4f; font-size: 12px; margin-top: 4px;">{{ errors.captchaCode }}</div>
                   }
@@ -195,14 +198,12 @@ const channelLabels: Record<string, string> = {
             }
 
             <button nz-button nzType="primary" nzBlock nzSize="large" [nzLoading]="submitting">
-              {{ mode === 'password' ? '立即注册' : '注册并登录' }}
+              {{ mode === 'password' ? ('login.registerNow' | t) : ('register.submitCode' | t) }}
             </button>
           </form>
         }
 
-        <div style="text-align: center; margin-top: 16px; color: rgba(0, 0, 0, 0.45);">
-          已有账号？
-          <button nz-button nzType="link" (click)="goLogin()">去登录</button>
+        <div style="text-align: center; margin-top: 16px; color: rgba(0, 0, 0, 0.45);">{{ 'register.hasAccount' | t }}<button nz-button nzType="link" (click)="goLogin()">{{ 'register.goLogin' | t }}</button>
         </div>
       </nz-card>
     </div>
@@ -244,7 +245,11 @@ export class RegisterComponent implements OnInit, OnDestroy {
   /** 图片验证码加载中 */
   captchaLoading = false;
   /** 注册方式名称 */
-  readonly modeLabels = modeLabels;
+  readonly modeLabels: Record<RegisterMode, string> = {
+    password: 'register.modePassword',
+    mobile: 'register.modeMobile',
+    mail: 'register.modeMail',
+  };
 
   /** 租户参数，透传 X-App-Id / X-Tenant */
   private tenant: { appId?: string; tenantCode?: string } = {};
@@ -259,6 +264,7 @@ export class RegisterComponent implements OnInit, OnDestroy {
     private router: Router,
     private route: ActivatedRoute,
     private message: NzMessageService,
+    private i18n: I18nService,
   ) {
     this.authLogic = new AuthLogic(this.api.api, () => {});
   }
@@ -300,32 +306,39 @@ export class RegisterComponent implements OnInit, OnDestroy {
 
   /** 用户名标签 */
   get usernameLabel(): string {
-    return this.mode === 'password' ? '用户名' : '用户名（可选）';
+    return this.i18n.t(this.mode === 'password' ? 'register.labelUsername' : 'register.labelUsernameOptional');
   }
 
   /** 邮箱标签 */
   get emailLabel(): string {
-    return this.mode === 'mail' || this.config?.register?.requireMailVerify === true ? '邮箱 *' : '邮箱（可选）';
+    return this.i18n.t(
+      this.mode === 'mail' || this.config?.register?.requireMailVerify === true ? 'register.labelMailRequired' : 'register.labelMailOptional',
+    );
   }
 
   /** 手机标签 */
   get mobileLabel(): string {
-    return this.mode === 'mobile' || this.config?.register?.requireMobileVerify === true ? '手机号 *' : '手机号（可选）';
+    return this.i18n.t(
+      this.mode === 'mobile' || this.config?.register?.requireMobileVerify === true
+        ? 'register.labelMobileRequired'
+        : 'register.labelMobileOptional',
+    );
   }
 
   /** 密码标签 */
   get passwordLabel(): string {
-    return this.mode === 'password' ? '密码 *' : '密码（可选）';
+    return this.i18n.t(this.mode === 'password' ? 'register.labelPasswordRequired' : 'register.labelPasswordOptional');
   }
 
   /** 验证码标签 */
   get codeLabel(): string {
-    return this.mode === 'mobile' ? '手机验证码' : '邮箱验证码';
+    return this.i18n.t(this.mode === 'mobile' ? 'register.labelCodeMobile' : 'register.labelCodeMail');
   }
 
   /** 待激活渠道文案 */
   get pendingChannelText(): string {
-    return this.pending?.channels.map((item) => channelLabels[item] ?? item).join('、') ?? '';
+    const list = this.pending?.channels.map((item) => (channelLabelKeys[item] ? this.i18n.t(channelLabelKeys[item]) : item)) ?? [];
+    return list.join(this.i18n.t('common.listSeparator'));
   }
 
   ngOnInit() {
@@ -371,7 +384,7 @@ export class RegisterComponent implements OnInit, OnDestroy {
       this.clearError('captchaCode');
     } catch {
       this.captcha = null;
-      this.notice = { type: 'error', text: '图片验证码加载失败，请点击刷新重试' };
+      this.notice = { type: 'error', text: this.i18n.t('register.noticeCaptchaLoadFailed') };
     } finally {
       this.captchaLoading = false;
     }
@@ -384,24 +397,27 @@ export class RegisterComponent implements OnInit, OnDestroy {
     const isSms = this.mode === 'mobile';
     const account = (isSms ? this.form.mobile : this.form.email).trim();
     if (!account) {
-      this.errors = { ...this.errors, [isSms ? 'mobile' : 'email']: isSms ? '请输入手机号' : '请输入邮箱' };
+      this.errors = {
+        ...this.errors,
+        [isSms ? 'mobile' : 'email']: this.i18n.t(isSms ? 'register.errMobileRequired' : 'register.errMailRequired'),
+      };
       return;
     }
     if (isSms && !isValidMobile(account)) {
-      this.errors = { ...this.errors, mobile: '手机号格式不正确' };
+      this.errors = { ...this.errors, mobile: this.i18n.t('register.errMobileInvalid') };
       return;
     }
     if (!isSms && !isValidEmail(account)) {
-      this.errors = { ...this.errors, email: '邮箱格式不正确' };
+      this.errors = { ...this.errors, email: this.i18n.t('register.errMailInvalid') };
       return;
     }
     if (this.sendCodeCaptchaRequired) {
       if (!this.captcha?.captchaId) {
-        this.errors = { ...this.errors, captchaCode: '图片验证码加载失败，请刷新' };
+        this.errors = { ...this.errors, captchaCode: this.i18n.t('register.errCaptchaLoad') };
         return;
       }
       if (!this.form.captchaCode.trim()) {
-        this.errors = { ...this.errors, captchaCode: '请输入图片验证码' };
+        this.errors = { ...this.errors, captchaCode: this.i18n.t('register.errCaptchaRequired') };
         return;
       }
     }
@@ -418,7 +434,7 @@ export class RegisterComponent implements OnInit, OnDestroy {
           ? { captchaId: this.captcha.captchaId, captchaCode: this.form.captchaCode.trim() }
           : {}),
       });
-      this.notice = { type: 'success', text: '验证码已发送，请查收' };
+      this.notice = { type: 'success', text: this.i18n.t('register.noticeCodeSent') };
       this.startCountdown();
       if (this.sendCodeCaptchaRequired) await this.refreshCaptcha();
     } catch (error) {
@@ -433,13 +449,19 @@ export class RegisterComponent implements OnInit, OnDestroy {
   async handleSubmit() {
     if (this.submitting) return;
 
-    const result = validateRegister(this.form, this.config, this.mode, {
-      captchaRequired: this.registerCaptchaRequired,
-      captchaId: this.registerCaptchaRequired ? this.captcha?.captchaId : undefined,
-    });
+    const result = validateRegister(
+      this.form,
+      this.config,
+      this.mode,
+      {
+        captchaRequired: this.registerCaptchaRequired,
+        captchaId: this.registerCaptchaRequired ? this.captcha?.captchaId : undefined,
+      },
+      this.i18n.lang(),
+    );
     this.errors = result.errors;
     if (!result.valid) {
-      this.notice = { type: 'warning', text: '请检查输入信息' };
+      this.notice = { type: 'warning', text: this.i18n.t('register.noticeCheckInput') };
       return;
     }
 
@@ -458,7 +480,7 @@ export class RegisterComponent implements OnInit, OnDestroy {
       // 待激活：后端已发送激活邮件/短信，不返回 token
       if (res.data?.pendingActivation) {
         this.pending = {
-          message: res.message || '注册成功，请先激活邮箱/手机后再登录',
+          message: res.message || this.i18n.t('register.msgActivateFirst'),
           channels: res.data.channels ?? [],
           targets: res.data.targets ?? [],
         };
@@ -467,7 +489,7 @@ export class RegisterComponent implements OnInit, OnDestroy {
 
       // 注册成功并已登录
       if (res.data?.accessToken) {
-        this.message.success(res.message || '注册成功，正在进入系统...');
+        this.message.success(res.message || this.i18n.t('register.msgEntering'));
         if (this.tenant.tenantCode) saveTenant(this.tenant.tenantCode);
         this.userService.saveToken(res.data);
         await this.userService.fetchUserInfo().catch(() => undefined);
@@ -476,7 +498,7 @@ export class RegisterComponent implements OnInit, OnDestroy {
         return;
       }
 
-      this.message.success(res.message || '注册成功，请登录');
+      this.message.success(res.message || this.i18n.t('register.msgSuccess'));
       await this.goLogin();
     } catch (error) {
       this.notice = { type: 'error', text: getRegisterErrorMessage(error) };
@@ -519,3 +541,4 @@ export class RegisterComponent implements OnInit, OnDestroy {
     }
   }
 }
+

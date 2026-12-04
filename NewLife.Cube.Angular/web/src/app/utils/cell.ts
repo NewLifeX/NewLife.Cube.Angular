@@ -1,3 +1,5 @@
+import { translate } from './i18n.ts';
+
 /**
  * 列表单元格渲染规则。
  *
@@ -34,9 +36,9 @@ function formatDateText(value: unknown, withTime = true): string {
 }
 
 /** 通用字段文本（布尔/日期/字典/数组/对象） */
-function formatValueText(field: DataField | null | undefined, value: unknown): string {
+function formatValueText(field: DataField | null | undefined, value: unknown, lang?: string | null): string {
   if (isBlank(value)) return '';
-  if (Array.isArray(value)) return value.map((item) => formatValueText(field, item)).join(', ');
+  if (Array.isArray(value)) return value.map((item) => formatValueText(field, item, lang)).join(', ');
   if (typeof value === 'object') {
     try {
       return JSON.stringify(value);
@@ -45,7 +47,7 @@ function formatValueText(field: DataField | null | undefined, value: unknown): s
     }
   }
   const typeName = (field?.typeName ?? '').toLowerCase();
-  if (typeName === 'boolean') return value === true || value === 'true' || value === 1 ? '是' : '否';
+  if (typeName === 'boolean') return value === true || value === 'true' || value === 1 ? translate('common.yes', lang) : translate('common.no', lang);
   if (typeName === 'datetime') return formatDateText(value);
   if (typeName === 'date') return formatDateText(value, false);
   const source = field?.dataSource;
@@ -238,12 +240,12 @@ export function attachmentUrl(value: unknown, kind: 'image' | 'file'): string {
 }
 
 /** 单元格文本 */
-export function cellText(field: DataField, value: unknown): string {
+export function cellText(field: DataField, value: unknown, lang?: string | null): string {
   const kind = resolveCellKind(field);
   if (value === null || value === undefined || value === '') return '';
   switch (kind) {
     case 'boolean':
-      return boolOf(value) ? '是' : '否';
+      return boolOf(value) ? translate('common.yes', lang) : translate('common.no', lang);
     case 'enum':
       return dictionaryText(field, value);
     case 'multi':

@@ -90,9 +90,11 @@ export class UserService {
     const info = this._user();
     // 菜单树的 permissions 是“该菜单支持的动作清单”，不代表当前角色的授权位；
     // 用户权限串（menuId#flags）才是真实授权，0/-1 表示未限制，正数按位裁剪
-    if (!menu || !info?.permission) return perms;
+    if (!menu || !info) return perms;
+    if (info.isSystemAdmin) return perms;
+    if (!info.permission) return {};
     const flags = parsePermissionString(info.permission).get(menu.id);
-    if (flags === undefined || flags <= 0) return perms;
+    if (flags === undefined || flags <= 0) return {};
     const granted: Record<string, string> = {};
     for (const [bit, label] of Object.entries(perms)) {
       const value = Number(bit);

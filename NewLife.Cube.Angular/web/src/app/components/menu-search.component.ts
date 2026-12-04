@@ -6,6 +6,7 @@ import { NzInputModule } from 'ng-zorro-antd/input';
 import type { MenuItem } from '@newlifex/cube';
 import { flattenMenus, searchMenus, type FlatMenuItem, type MenuSearchResult } from '../utils/menu-search';
 import { AppService } from '../services/app.service';
+import { TranslatePipe } from '../utils/translate.pipe';
 
 interface HighlightPart {
   text: string;
@@ -16,7 +17,9 @@ interface HighlightPart {
 @Component({
   selector: 'app-menu-search',
   standalone: true,
-  imports: [FormsModule, NzModalModule, NzInputModule],
+  imports: [FormsModule, NzModalModule, NzInputModule,
+    TranslatePipe,
+  ],
   template: `
     <nz-modal [(nzVisible)]="visible" [nzTitle]="appService.t('menu.search')" [nzFooter]="null" [nzWidth]="560" [nzAutofocus]="null" (nzAfterOpen)="focusInput()" (nzOnCancel)="close()">
       <ng-container *nzModalContent>
@@ -39,7 +42,7 @@ interface HighlightPart {
                 </div>
               }
             } @else {
-              <p class="hint">支持中文、拼音全拼、首字母与地址搜索</p>
+              <p class="hint">{{ 'menu.searchHint' | t }}</p>
             }
           } @else if (!results.length) {
             <p class="hint">{{ appService.t('menu.searchEmpty') }}</p>

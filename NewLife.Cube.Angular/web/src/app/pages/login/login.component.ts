@@ -29,6 +29,7 @@ import {
 } from '../../utils/auth';
 import { extractCaptchaChallenge, extractMfaChallenge, resolveError } from '../../utils/http';
 import { hasOAuthCallback, parseOAuthCallback } from '../../utils/oauth';
+import { TranslatePipe } from '../../utils/translate.pipe';
 
 const MFA_TOKEN_KEY = 'cube.angular.mfaToken';
 
@@ -47,7 +48,8 @@ const MFA_TOKEN_KEY = 'cube.angular.mfaToken';
     NzIconModule,
     NzModalModule,
     NzSelectModule,
-    NzTabsModule
+    NzTabsModule,
+    TranslatePipe,
   ],
   template: `
     <div class="login-wrap" [style.background-image]="backgroundStyle">
@@ -61,33 +63,33 @@ const MFA_TOKEN_KEY = 'cube.angular.mfaToken';
                 <span class="auth-logo-fallback"></span>
               }
               <div>
-                <h2 class="auth-brand-name">{{ appService.siteConfig()?.name || '魔方管理平台' }}</h2>
-                <div class="auth-brand-sub">NewLife Cube · Angular 皮肤</div>
+                <h2 class="auth-brand-name">{{ appService.siteConfig()?.name || ('app.name' | t) }}</h2>
+                <div class="auth-brand-sub">{{ 'login.brandSub' | t }}</div>
               </div>
             </div>
-            <h1 class="auth-title">一套账号，管理所有业务</h1>
+            <h1 class="auth-title">{{ 'login.tagline' | t }}</h1>
             <p class="auth-slogan">
-              {{ appService.siteConfig()?.loginTip || '统一权限、多租户隔离与完整审计；登录后直达工作台，常用功能一屏可达。' }}
+              {{ appService.siteConfig()?.loginTip || ('login.tip' | t) }}
             </p>
             <ul class="auth-features">
-              <li><span nz-icon nzType="safety-certificate"></span>角色 + 菜单 + 权限位三层校验，按钮级权限不渲染</li>
-              <li><span nz-icon nzType="team"></span>多租户切换：一个账号可进入多个租户与系统管理后台</li>
-              <li><span nz-icon nzType="global"></span>多语言词表：界面、菜单与字段随语言即时切换</li>
-              <li><span nz-icon nzType="robot"></span>AI 助手与系统诊断，管理员可在工作台直接触发</li>
+              <li><span nz-icon nzType="safety-certificate"></span>{{ 'login.featurePermission' | t }}</li>
+              <li><span nz-icon nzType="team"></span>{{ 'login.featureTenant' | t }}</li>
+              <li><span nz-icon nzType="global"></span>{{ 'login.featureLanguage' | t }}</li>
+              <li><span nz-icon nzType="robot"></span>{{ 'login.featureAi' | t }}</li>
             </ul>
-            <div class="auth-brand-foot">NewLife Cube · 第三代魔方皮肤</div>
+            <div class="auth-brand-foot">{{ 'login.brandFoot' | t }}</div>
           </aside>
 
           <section class="auth-panel">
             <div class="auth-panel-head">
               <div>
-                <h2 class="auth-card-title">登录</h2>
-                <p class="auth-card-sub">使用用户名、手机号或邮箱登录管理平台</p>
+                <h2 class="auth-card-title">{{ 'login.title' | t }}</h2>
+                <p class="auth-card-sub">{{ 'login.subtitle' | t }}</p>
               </div>
               @if (languageOptions.length > 1 && !languageLocked) {
                 <div class="login-language">
                   <span nz-icon nzType="global"></span>
-                  <nz-select [ngModel]="appService.language()" (ngModelChange)="changeLanguage($event)" nzSize="small" style="width: 132px">
+                  <nz-select data-testid="login-language" [ngModel]="appService.language()" (ngModelChange)="changeLanguage($event)" nzSize="small" style="width: 132px">
                     @for (lang of languageOptions; track lang.code) {
                       <nz-option [nzValue]="lang.code" [nzLabel]="lang.nativeName || lang.code"></nz-option>
                     }
@@ -98,8 +100,8 @@ const MFA_TOKEN_KEY = 'cube.angular.mfaToken';
 
         @if (pendingMessage) {
           <nz-alert nzType="warning" [nzMessage]="pendingMessage" nzShowIcon class="login-alert">
-            <button nz-button nzType="link" nzSize="small" (click)="resendActivation()">重新发送</button>
-            <button nz-button nzType="link" nzSize="small" (click)="goActivate()">去激活</button>
+            <button nz-button nzType="link" nzSize="small" (click)="resendActivation()">{{ 'auth.resend' | t }}</button>
+            <button nz-button nzType="link" nzSize="small" (click)="goActivate()">{{ 'login.activateNow' | t }}</button>
           </nz-alert>
         }
         @if (rateLimitCountdown > 0) {
@@ -109,99 +111,99 @@ const MFA_TOKEN_KEY = 'cube.angular.mfaToken';
           <nz-alert nzType="error" [nzMessage]="errorMessage" nzShowIcon class="login-alert"></nz-alert>
         }
         @if (abilities.mfaAvailable && !mfaVisible) {
-          <nz-alert nzType="info" nzMessage="该账号已启用二步验证，登录后需输入动态码" nzShowIcon class="login-alert"></nz-alert>
+          <nz-alert nzType="info" [nzMessage]="'login.mfaAlert' | t" nzShowIcon class="login-alert"></nz-alert>
         }
 
         @if (abilities.password || abilities.sms || abilities.mail) {
           <nz-tabs [nzSelectedIndex]="activeTab" (nzSelectedIndexChange)="activeTab = $event">
             @if (abilities.password) {
-              <nz-tab nzTitle="密码登录">
+              <nz-tab [nzTitle]="'login.tabPassword' | t">
                 <form nz-form nzLayout="vertical" (ngSubmit)="handlePasswordLogin()">
                   <nz-form-item>
-                    <nz-form-label [nzNoColon]="true">用户名</nz-form-label>
+                    <nz-form-label [nzNoColon]="true">{{ 'common.username' | t }}</nz-form-label>
                     <nz-form-control>
-                      <input nz-input [(ngModel)]="username" name="username" placeholder="请输入用户名" autocomplete="username" />
+                      <input nz-input [(ngModel)]="username" name="username" [placeholder]="'login.usernamePlaceholder' | t" autocomplete="username" />
                     </nz-form-control>
                   </nz-form-item>
                   <nz-form-item>
-                    <nz-form-label [nzNoColon]="true">密码</nz-form-label>
+                    <nz-form-label [nzNoColon]="true">{{ 'common.password' | t }}</nz-form-label>
                     <nz-form-control>
-                      <input nz-input type="password" [(ngModel)]="password" name="password" placeholder="请输入密码" autocomplete="current-password" />
+                      <input nz-input type="password" [(ngModel)]="password" name="password" [placeholder]="'login.passwordPlaceholder' | t" autocomplete="current-password" />
                     </nz-form-control>
                   </nz-form-item>
                   @if (abilities.captcha) {
                     <nz-form-item>
-                      <nz-form-label [nzNoColon]="true">验证码</nz-form-label>
+                      <nz-form-label [nzNoColon]="true">{{ 'common.code' | t }}</nz-form-label>
                       <nz-form-control>
                         <div class="captcha-row">
-                          <input nz-input [(ngModel)]="captchaCode" name="captchaCode" placeholder="请输入验证码" class="captcha-input" />
-                          <span class="captcha-image" title="点击刷新" (click)="refreshCaptcha()" [innerHTML]="captchaHtml"></span>
+                          <input nz-input [(ngModel)]="captchaCode" name="captchaCode" [placeholder]="'login.captchaPlaceholder' | t" class="captcha-input" />
+                          <span class="captcha-image" [title]="'login.clickRefresh' | t" (click)="refreshCaptcha()" [innerHTML]="captchaHtml"></span>
                         </div>
                       </nz-form-control>
                     </nz-form-item>
                   }
                   @if (abilities.enableTenant) {
                     <nz-form-item>
-                      <nz-form-label [nzNoColon]="true">租户编码</nz-form-label>
+                      <nz-form-label [nzNoColon]="true">{{ 'login.tenant' | t }}</nz-form-label>
                       <nz-form-control>
-                        <input nz-input [(ngModel)]="tenantCode" name="tenantCode" placeholder="请输入租户编码" />
+                        <input nz-input [(ngModel)]="tenantCode" name="tenantCode" [placeholder]="'login.tenantPlaceholder' | t" />
                       </nz-form-control>
                     </nz-form-item>
                   }
                   <nz-form-item>
-                    <label nz-checkbox [(ngModel)]="remember" name="remember">记住登录状态</label>
+                    <label nz-checkbox [(ngModel)]="remember" name="remember">{{ 'auth.remember' | t }}</label>
                   </nz-form-item>
-                  <button nz-button nzType="primary" nzBlock nzSize="large" [nzLoading]="loading" [disabled]="rateLimitCountdown > 0">登录</button>
+                  <button nz-button nzType="primary" nzBlock nzSize="large" [nzLoading]="loading" [disabled]="rateLimitCountdown > 0">{{ 'login.title' | t }}</button>
                 </form>
               </nz-tab>
             }
 
             @if (abilities.sms) {
-              <nz-tab nzTitle="手机验证码">
+              <nz-tab [nzTitle]="'login.tabSms' | t">
                 <form nz-form nzLayout="vertical">
                   <nz-form-item>
-                    <nz-form-label [nzNoColon]="true">手机号</nz-form-label>
+                    <nz-form-label [nzNoColon]="true">{{ 'common.phone' | t }}</nz-form-label>
                     <nz-form-control>
-                      <input nz-input [(ngModel)]="smsAccount" name="smsAccount" placeholder="请输入手机号" />
+                      <input nz-input [(ngModel)]="smsAccount" name="smsAccount" [placeholder]="'login.phonePlaceholder' | t" />
                     </nz-form-control>
                   </nz-form-item>
                   <nz-form-item>
-                    <nz-form-label [nzNoColon]="true">验证码</nz-form-label>
+                    <nz-form-label [nzNoColon]="true">{{ 'common.code' | t }}</nz-form-label>
                     <nz-form-control>
                       <div class="captcha-row">
-                        <input nz-input [(ngModel)]="smsCode" name="smsCode" placeholder="请输入验证码" class="captcha-input" />
+                        <input nz-input [(ngModel)]="smsCode" name="smsCode" [placeholder]="'login.captchaPlaceholder' | t" class="captcha-input" />
                         <button nz-button type="button" [disabled]="smsCountdown > 0" (click)="sendLoginCode('mobile')">
-                          {{ smsCountdown > 0 ? smsCountdown + 's 后重发' : '获取验证码' }}
+                          {{ smsCountdown > 0 ? ('login.resendIn' | t: smsCountdown) : ('common.getCode' | t) }}
                         </button>
                       </div>
                     </nz-form-control>
                   </nz-form-item>
-                  <button nz-button nzType="primary" nzBlock nzSize="large" [nzLoading]="codeLoading" (click)="handleCodeLogin('mobile')">登录</button>
+                  <button nz-button nzType="primary" nzBlock nzSize="large" [nzLoading]="codeLoading" (click)="handleCodeLogin('mobile')">{{ 'login.title' | t }}</button>
                 </form>
               </nz-tab>
             }
 
             @if (abilities.mail) {
-              <nz-tab nzTitle="邮箱验证码">
+              <nz-tab [nzTitle]="'login.tabMail' | t">
                 <form nz-form nzLayout="vertical">
                   <nz-form-item>
-                    <nz-form-label [nzNoColon]="true">邮箱</nz-form-label>
+                    <nz-form-label [nzNoColon]="true">{{ 'common.email' | t }}</nz-form-label>
                     <nz-form-control>
-                      <input nz-input [(ngModel)]="mailAccount" name="mailAccount" placeholder="请输入邮箱地址" />
+                      <input nz-input [(ngModel)]="mailAccount" name="mailAccount" [placeholder]="'login.mailPlaceholder' | t" />
                     </nz-form-control>
                   </nz-form-item>
                   <nz-form-item>
-                    <nz-form-label [nzNoColon]="true">验证码</nz-form-label>
+                    <nz-form-label [nzNoColon]="true">{{ 'common.code' | t }}</nz-form-label>
                     <nz-form-control>
                       <div class="captcha-row">
-                        <input nz-input [(ngModel)]="mailCode" name="mailCode" placeholder="请输入验证码" class="captcha-input" />
+                        <input nz-input [(ngModel)]="mailCode" name="mailCode" [placeholder]="'login.captchaPlaceholder' | t" class="captcha-input" />
                         <button nz-button type="button" [disabled]="mailCountdown > 0" (click)="sendLoginCode('mail')">
-                          {{ mailCountdown > 0 ? mailCountdown + 's 后重发' : '获取验证码' }}
+                          {{ mailCountdown > 0 ? ('login.resendIn' | t: mailCountdown) : ('common.getCode' | t) }}
                         </button>
                       </div>
                     </nz-form-control>
                   </nz-form-item>
-                  <button nz-button nzType="primary" nzBlock nzSize="large" [nzLoading]="mailLoading" (click)="handleCodeLogin('mail')">登录</button>
+                  <button nz-button nzType="primary" nzBlock nzSize="large" [nzLoading]="mailLoading" (click)="handleCodeLogin('mail')">{{ 'login.title' | t }}</button>
                 </form>
               </nz-tab>
             }
@@ -209,7 +211,7 @@ const MFA_TOKEN_KEY = 'cube.angular.mfaToken';
         }
 
         @if (oauthProviders.length) {
-          <nz-divider nzText="第三方登录 / 单点登录"></nz-divider>
+          <nz-divider [nzText]="'login.thirdParty' | t"></nz-divider>
           <div class="oauth-list">
             @for (p of oauthProviders; track p.name) {
               <a class="oauth-item" [title]="p.nickName || p.name" (click)="oauthLogin(p.name)">
@@ -224,20 +226,16 @@ const MFA_TOKEN_KEY = 'cube.angular.mfaToken';
           </div>
         } @else {
           <div class="sso-hint muted">
-            <span nz-icon nzType="safety-certificate"></span>
-            未配置单点登录，可使用账号密码登录
-          </div>
+            <span nz-icon nzType="safety-certificate"></span>{{ 'login.ssoUnconfigured' | t }}</div>
         }
 
         @if (abilities.registerEnabled) {
-          <div class="login-link">
-            还没有账号？
-            <button nz-button nzType="link" nzSize="small" (click)="goRegister()">立即注册</button>
+          <div class="login-link">{{ 'login.noAccount' | t }}<button nz-button nzType="link" nzSize="small" (click)="goRegister()">{{ 'login.registerNow' | t }}</button>
           </div>
         }
         @if (abilities.forgotEnabled) {
           <div class="login-link">
-            <button nz-button nzType="link" nzSize="small" (click)="goForgotPassword()">忘记密码？</button>
+            <button nz-button nzType="link" nzSize="small" (click)="goForgotPassword()">{{ 'login.forgot' | t }}</button>
           </div>
         }
 
@@ -256,7 +254,7 @@ const MFA_TOKEN_KEY = 'cube.angular.mfaToken';
 
     <nz-modal
       [(nzVisible)]="mfaVisible"
-      nzTitle="二步验证"
+      [nzTitle]="'auth.mfaTitle' | t"
       [nzOkLoading]="mfaLoading"
       (nzOnOk)="submitMfa()"
       [nzMaskClosable]="false"
@@ -265,11 +263,11 @@ const MFA_TOKEN_KEY = 'cube.angular.mfaToken';
         @if (mfaError) {
           <nz-alert nzType="error" [nzMessage]="mfaError" nzShowIcon class="login-alert"></nz-alert>
         }
-        <p class="mfa-tip">请输入 Authenticator App 验证码或备用码</p>
-        <input nz-input [(ngModel)]="mfaCode" placeholder="6 位动态码 / 备用码" autocomplete="one-time-code"
+        <p class="mfa-tip">{{ 'auth.mfaHint' | t }}</p>
+        <input nz-input [(ngModel)]="mfaCode" [placeholder]="'login.mfaPlaceholder' | t" autocomplete="one-time-code"
           inputmode="numeric" maxlength="12" (keyup.enter)="submitMfa()" />
         <div class="mfa-actions">
-          <button nz-button nzType="link" nzSize="small" (click)="cancelMfa()">返回重新登录</button>
+          <button nz-button nzType="link" nzSize="small" (click)="cancelMfa()">{{ 'login.mfaBack' | t }}</button>
         </div>
       </ng-container>
     </nz-modal>
@@ -591,6 +589,11 @@ export class LoginComponent implements OnInit, OnDestroy {
     private sanitizer: DomSanitizer,
   ) {}
 
+  /** 取词（登录页提示与校验消息） */
+  private t(key: string, ...args: unknown[]): string {
+    return this.appService.t(key, ...args);
+  }
+
   async ngOnInit() {
     this.tenant = resolveRegisterTenant(this.route.snapshot.queryParams as Record<string, unknown>);
     if (this.tenant.tenantCode) this.tenantCode = this.tenant.tenantCode;
@@ -664,7 +667,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   private toCaptchaHtml(image: string): SafeHtml | null {
     if (!image) return null;
     if (image.startsWith('data:') || image.startsWith('/')) {
-      return this.sanitizer.bypassSecurityTrustHtml(`<img src="${image}" alt="验证码" />`);
+      return this.sanitizer.bypassSecurityTrustHtml(`<img src="${image}" alt="${this.t('common.code')}" />`);
     }
     return this.sanitizer.bypassSecurityTrustHtml(image);
   }
@@ -672,11 +675,11 @@ export class LoginComponent implements OnInit, OnDestroy {
   async handlePasswordLogin() {
     this.errorMessage = '';
     if (!this.username || !this.password) {
-      this.message.warning('请输入用户名和密码');
+      this.message.warning(this.t('login.errCredentials'));
       return;
     }
     if (this.abilities.captcha && !this.captchaCode) {
-      this.message.warning('请输入验证码');
+      this.message.warning(this.t('login.errCaptcha'));
       return;
     }
     this.loading = true;
@@ -689,7 +692,7 @@ export class LoginComponent implements OnInit, OnDestroy {
       });
       await this.handleLoginResult(res);
     } catch (error) {
-      this.handleLoginFailure(error, '登录失败');
+      this.handleLoginFailure(error, this.t('login.errLoginFailed'));
       if (this.abilities.captcha) await this.refreshCaptcha();
     } finally {
       this.loading = false;
@@ -701,11 +704,11 @@ export class LoginComponent implements OnInit, OnDestroy {
     const account = (category === 'mobile' ? this.smsAccount : this.mailAccount).trim();
     const code = (category === 'mobile' ? this.smsCode : this.mailCode).trim();
     if (!account) {
-      this.message.warning(category === 'mobile' ? '请输入手机号' : '请输入邮箱地址');
+      this.message.warning(this.t(category === 'mobile' ? 'login.errPhoneRequired' : 'login.errMailRequired'));
       return;
     }
     if (!code) {
-      this.message.warning('请输入验证码');
+      this.message.warning(this.t('login.errCaptcha'));
       return;
     }
     if (category === 'mobile') this.codeLoading = true;
@@ -715,7 +718,7 @@ export class LoginComponent implements OnInit, OnDestroy {
       const res = await this.userService.loginByCode(account, code, category);
       await this.handleLoginResult(res);
     } catch (error) {
-      this.handleLoginFailure(error, '登录失败');
+      this.handleLoginFailure(error, this.t('login.errLoginFailed'));
     } finally {
       this.codeLoading = false;
       this.mailLoading = false;
@@ -745,7 +748,7 @@ export class LoginComponent implements OnInit, OnDestroy {
       if (captcha.captchaId) this.captchaId = captcha.captchaId;
       if (captcha.image) this.captchaHtml = this.toCaptchaHtml(captcha.image);
       else void this.refreshCaptcha();
-      this.errorMessage = captcha.message || '请输入图形验证码';
+      this.errorMessage = captcha.message || this.t('login.errCaptchaImage');
       return;
     }
     const resolved = resolveError(error);
@@ -767,7 +770,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   }
 
   get rateLimitText(): string {
-    return this.rateLimitCountdown > 0 ? `尝试次数过多，请 ${this.rateLimitCountdown} 秒后重试` : '';
+    return this.rateLimitCountdown > 0 ? this.t('auth.rateLimited', this.rateLimitCountdown) : '';
   }
 
   private readMfaToken(): string {
@@ -813,7 +816,7 @@ export class LoginComponent implements OnInit, OnDestroy {
     const callback = parseOAuthCallback(window.location.href);
     history.replaceState(null, '', callback.cleanUrl || '/login');
     if (callback.error) {
-      this.errorMessage = callback.errorDescription || `单点登录失败：${callback.error}`;
+      this.errorMessage = callback.errorDescription || this.t('login.errSsoFailed', callback.error);
       return false;
     }
     if (callback.oauthToken) {
@@ -823,7 +826,7 @@ export class LoginComponent implements OnInit, OnDestroy {
     if (callback.accessToken) {
       this.userService.saveToken({ accessToken: callback.accessToken });
       await this.userService.afterLogin({ accessToken: callback.accessToken });
-      this.message.success('登录成功');
+      this.message.success(this.t('login.msgSuccess'));
       await this.router.navigateByUrl(this.redirect());
       return true;
     }
@@ -831,10 +834,10 @@ export class LoginComponent implements OnInit, OnDestroy {
   }
 
   private async handleLoginResult(res: { code?: number; message?: string | null; data?: unknown }) {
-    const outcome = resolveLoginOutcome(res);
+    const outcome = resolveLoginOutcome(res, this.appService.language());
     switch (outcome.kind) {
       case 'success':
-        this.message.success(outcome.message || '登录成功');
+        this.message.success(outcome.message || this.t('login.msgSuccess'));
         await this.router.navigateByUrl(this.redirect());
         return;
       case 'captcha':
@@ -865,7 +868,7 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   async submitMfa() {
     if (!this.mfaCode) {
-      this.mfaError = '请输入验证码';
+      this.mfaError = this.t('login.errCaptcha');
       return;
     }
     this.mfaLoading = true;
@@ -881,14 +884,14 @@ export class LoginComponent implements OnInit, OnDestroy {
         await this.userService.afterLogin(result);
         this.mfaVisible = false;
         this.clearMfaToken();
-        this.message.success('登录成功');
+        this.message.success(this.t('login.msgSuccess'));
         await this.router.navigateByUrl(this.redirect());
         return;
       }
-      this.mfaError = res.message || '验证码错误';
+      this.mfaError = res.message || this.t('login.msgCodeWrong');
     } catch (error) {
       const resolved = resolveError(error);
-      this.mfaError = resolved.message || '验证失败';
+      this.mfaError = resolved.message || this.t('login.msgVerifyFailed');
       if (/expired|过期|失效/i.test(this.mfaError)) {
         this.clearMfaToken();
         this.mfaVisible = false;
@@ -902,10 +905,10 @@ export class LoginComponent implements OnInit, OnDestroy {
     if (!this.pendingAccount) return;
     try {
       await this.api.user.sendActivateCode(this.pendingChannel, this.pendingAccount);
-      this.message.success('激活信息已发送');
-      this.pendingMessage = '激活信息已发送，请查收后完成激活';
+      this.message.success(this.t('login.msgActivationSent'));
+      this.pendingMessage = this.t('login.msgActivationSentHint');
     } catch (error) {
-      this.message.error(this.errorText(error, '发送失败'));
+      this.message.error(this.errorText(error, this.t('common.sendFailed')));
     }
   }
 
@@ -913,12 +916,12 @@ export class LoginComponent implements OnInit, OnDestroy {
     const isSms = category === 'mobile';
     const account = (isSms ? this.smsAccount : this.mailAccount).trim();
     if (!account) {
-      this.message.warning(isSms ? '请输入手机号' : '请输入邮箱地址');
+      this.message.warning(this.t(isSms ? 'login.errPhoneRequired' : 'login.errMailRequired'));
       return;
     }
     try {
       await this.api.user.sendCode({ channel: isSms ? 'Sms' : 'Mail', username: account, action: 'login' });
-      this.message.success('验证码已发送');
+      this.message.success(this.t('login.msgCodeSent'));
       if (isSms) this.smsCountdown = 60;
       else this.mailCountdown = 60;
       const timer = setInterval(() => {
@@ -929,7 +932,7 @@ export class LoginComponent implements OnInit, OnDestroy {
       }, 1000);
       this.timers.push(timer);
     } catch (error) {
-      this.message.error(this.errorText(error, '发送失败'));
+      this.message.error(this.errorText(error, this.t('common.sendFailed')));
     }
   }
 

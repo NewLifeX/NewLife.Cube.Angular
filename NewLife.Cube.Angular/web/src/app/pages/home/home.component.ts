@@ -32,12 +32,14 @@ import {
 import { ApiService } from '../../services/api.service';
 import { AiService } from '../../services/ai.service';
 import { UserService } from '../../services/user.service';
+import { I18nService } from '../../services/i18n.service';
 import { renderMarkdown } from '../../utils/markdown';
 import { sanitizeHtml } from '../../utils/sanitize';
 import * as echarts from 'echarts';
+import { TranslatePipe } from '../../utils/translate.pipe';
 
 /** 个人信息卡行标签，顺序与共享视图模型一致 */
-const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册时间'];
+const PROFILE_LABEL_KEYS = ['profile.loginCount', 'home.profileLastLogin', 'home.profileLoginIp', 'profile.registerTime'];
 
 @Component({
   selector: 'app-home',
@@ -55,41 +57,42 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
     NzEmptyModule,
     NzDescriptionsModule,
     NzIconModule,
+    TranslatePipe,
   ],
   template: `
     <nz-spin [nzSpinning]="loading && !view">
       @if (error && !view) {
-        <nz-alert nzType="error" [nzMessage]="'工作台加载失败：' + error" nzShowIcon></nz-alert>
-        <button nz-button nzType="primary" style="margin-top: 16px" (click)="load()">重试</button>
+        <nz-alert nzType="error" [nzMessage]="'home.loadFailedDetail' | t: error" nzShowIcon></nz-alert>
+        <button nz-button nzType="primary" style="margin-top: 16px" (click)="load()">{{ 'common.retry' | t }}</button>
       } @else {
         <div class="banner">
           <div>
-            <h2>{{ greeting }}，{{ view?.displayName || '-' }}</h2>
+            <h2>{{ 'home.greetingLine' | t: greeting : (view?.displayName || '-') }}</h2>
             <p class="banner-sub">{{ today }}@if (view?.roleText) { · {{ view!.roleText }} }</p>
           </div>
           <div class="layout-actions">
             @if (canDiagnose) {
               <button nz-button type="button" [nzLoading]="diagnoseLoading" (click)="toggleDiagnose()">
-                <span nz-icon nzType="robot"></span>{{ diagnoseVisible ? '收起诊断' : 'AI 诊断' }}
+                <span nz-icon nzType="robot"></span>{{ diagnoseVisible ? ('home.collapseDiagnose' | t) : ('home.aiDiagnose' | t) }}
               </button>
             }
             @if (!layoutEditing) {
-              <button nz-button (click)="startLayoutEdit()">编辑布局</button>
+              <button nz-button (click)="startLayoutEdit()">{{ 'home.editLayout' | t }}</button>
             } @else {
-              <button nz-button [nzLoading]="savingLayout" (click)="saveLayoutChanges()">保存</button>
-              <button nz-button [nzLoading]="savingLayout" (click)="resetLayoutChanges()">重置</button>
-              <button nz-button nzType="text" (click)="cancelLayoutEdit()">完成</button>
+              <button nz-button [nzLoading]="savingLayout" (click)="saveLayoutChanges()">{{ 'common.save' | t }}</button>
+              <button nz-button [nzLoading]="savingLayout" (click)="resetLayoutChanges()">{{ 'common.reset' | t }}</button>
+              <button nz-button nzType="text" (click)="cancelLayoutEdit()">{{ 'home.done' | t }}</button>
             }
-            <button nz-button [nzLoading]="loading" (click)="reload()">刷新</button>
+            <button nz-button [nzLoading]="loading" (click)="reload()">{{ 'register.captchaRefresh' | t }}</button>
           </div>
         </div>
 
         @if (diagnoseVisible) {
-          <nz-card nzTitle="AI 系统诊断" nzSize="small" class="section-gap">
+          <nz-card [nzTitle]="'ai.diagnose' | t" nzSize="small" class="section-gap">
             <div nz-card-extra>
               <span class="muted">{{ diagnoseModel || 'AI' }}</span>
               @if (diagnoseLoading) {
-                <button nz-button nzSize="small" nzDanger type="button" (click)="stopDiagnose()">停止</button>
+                <button nz-button nzSize="small" nzDanger type="button" (click)="stopDiagnose()">{{ 'ai.diagnoseStop' | t }}</button>
               }
             </div>
             @if (diagnoseError) {
@@ -98,14 +101,12 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
             @if (diagnoseHtml) {
               <div class="ai-md diagnose-body" [innerHTML]="diagnoseHtml"></div>
             } @else if (diagnoseLoading) {
-              <p class="muted">正在采集服务器指标并生成诊断报告…</p>
+              <p class="muted">{{ 'home.diagnoseCollecting' | t }}</p>
             } @else {
-              <p class="muted">点击「开始诊断」生成健康报告。</p>
+              <p class="muted">{{ 'home.diagnoseHint' | t }}</p>
             }
             <div style="margin-top: 12px">
-              <button nz-button nzType="primary" type="button" [nzLoading]="diagnoseLoading" (click)="runDiagnose()">
-                开始诊断
-              </button>
+              <button nz-button nzType="primary" type="button" [nzLoading]="diagnoseLoading" (click)="runDiagnose()">{{ 'home.startDiagnose' | t }}</button>
             </div>
           </nz-card>
         }
@@ -120,10 +121,10 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
 
         @if (layoutEditing && hiddenWidgets.length) {
           <div style="margin-bottom: 16px">
-            <p class="banner-sub">已隐藏的卡片</p>
+            <p class="banner-sub">{{ 'home.hiddenCards' | t }}</p>
             <div style="display: flex; flex-wrap: wrap; gap: 8px">
               @for (widget of hiddenWidgets; track widget.name) {
-                <button nz-button nzSize="small" (click)="restoreWidget(widget.name)">{{ widget.title }}（点击恢复）</button>
+                <button nz-button nzSize="small" (click)="restoreWidget(widget.name)">{{ 'home.clickRestore' | t: widget.title }}</button>
               }
             </div>
           </div>
@@ -160,7 +161,7 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
                   <div class="widget-header">
                     <span>{{ widget.title }}</span>
                     @if (layoutEditing) {
-                      <button nz-button nzType="text" nzSize="small" (click)="hideWidget(widget.name)">隐藏</button>
+                      <button nz-button nzType="text" nzSize="small" (click)="hideWidget(widget.name)">{{ 'home.hide' | t }}</button>
                     }
                   </div>
                   <ng-container *ngTemplateOutlet="widgetBody; context: { $implicit: widget }"></ng-container>
@@ -171,7 +172,7 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
         }
 
         @if (view && !view.hasContent) {
-          <nz-empty nzNotFoundContent="暂无工作台数据"></nz-empty>
+          <nz-empty [nzNotFoundContent]="'home.noWidgetData' | t"></nz-empty>
         }
       }
     </nz-spin>
@@ -181,11 +182,11 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
         @if (monitorPoints.length > 1) {
           <div #monitorChart class="monitor-chart"></div>
         } @else {
-          <div class="monitor-placeholder">图表加载中…</div>
+          <div class="monitor-placeholder">{{ 'home.chartLoading' | t }}</div>
         }
         <div class="monitor-legend">
           <span>CPU {{ latestMonitor?.cpu ?? 0 }}%</span>
-          <span>内存 {{ latestMonitor?.memory ?? 0 }}%</span>
+          <span>{{ 'home.memory' | t: latestMonitor?.memory ?? 0 }}</span>
           @if (latestMonitor?.memUsed != null && latestMonitor?.memTotal) {
             <span>{{ latestMonitor!.memUsed }} / {{ latestMonitor!.memTotal }} MB</span>
           }
@@ -197,7 +198,7 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
             <div class="profile-name">{{ widget.profile.displayName }}</div>
             <div class="profile-tags">
               <nz-tag [nzColor]="widget.profile.online ? 'success' : 'default'">
-                {{ widget.profile.online ? '在线' : '离线' }}
+                {{ widget.profile.online ? ('common.online' | t) : ('common.offline' | t) }}
               </nz-tag>
               @for (role of widget.profile.roles; track role) {
                 <nz-tag>{{ role }}</nz-tag>
@@ -221,12 +222,12 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
             }
           </div>
         } @else {
-          <nz-empty nzNotFoundContent="暂无快捷入口"></nz-empty>
+          <nz-empty [nzNotFoundContent]="'home.noQuickLinks' | t"></nz-empty>
         }
       } @else if (widget.kind === 'loginLog') {
         <div nz-row [nzGutter]="16">
           <div nz-col [nzXs]="24" [nzSm]="24">
-            <div class="list-title">最近登录</div>
+            <div class="list-title">{{ 'home.recentLogin' | t }}</div>
             @if (widget.logins?.length) {
               <ul class="plain-list">
                 @for (item of widget.logins; track $index) {
@@ -237,11 +238,11 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
                 }
               </ul>
             } @else {
-              <nz-empty nzNotFoundContent="暂无登录记录"></nz-empty>
+              <nz-empty [nzNotFoundContent]="'home.noLoginRecords' | t"></nz-empty>
             }
           </div>
           <div nz-col [nzXs]="24" [nzSm]="24">
-            <div class="list-title">在线用户</div>
+            <div class="list-title">{{ 'home.onlineUsers' | t }}</div>
             @if (widget.onlines?.length) {
               <ul class="plain-list">
                 @for (item of widget.onlines; track $index) {
@@ -252,7 +253,7 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
                 }
               </ul>
             } @else {
-              <nz-empty nzNotFoundContent="暂无在线用户"></nz-empty>
+              <nz-empty [nzNotFoundContent]="'home.noOnlineUsers' | t"></nz-empty>
             }
           </div>
         </div>
@@ -273,7 +274,7 @@ const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册�
       } @else if (widget.kind === 'text') {
         <p>{{ widget.text }}</p>
       } @else {
-        <nz-empty nzNotFoundContent="暂无数据"></nz-empty>
+        <nz-empty [nzNotFoundContent]="'common.empty' | t"></nz-empty>
       }
     </ng-template>
   `,
@@ -455,7 +456,9 @@ export class HomeComponent implements OnInit, OnDestroy, AfterViewChecked {
   monitorPoints: MonitorPoint[] = [];
   chart = buildMonitorChart([], 320, 120);
   latestMonitor: MonitorPoint | null = null;
-  profileLabels = PROFILE_LABELS;
+  get profileLabels(): string[] {
+    return PROFILE_LABEL_KEYS.map((key) => this.i18n.t(key));
+  }
   diagnoseVisible = false;
   diagnoseLoading = false;
   diagnoseError = '';
@@ -470,7 +473,7 @@ export class HomeComponent implements OnInit, OnDestroy, AfterViewChecked {
     day: 'numeric',
     weekday: 'long',
   });
-  greeting = this.resolveGreeting();
+  greeting = '';
 
   // --- 卡片布局：拖动排序 / 隐藏 / 持久化 ---
   layout: WidgetLayoutMap = {};
@@ -492,9 +495,11 @@ export class HomeComponent implements OnInit, OnDestroy, AfterViewChecked {
     private ai: AiService,
     private userService: UserService,
     private sanitizer: DomSanitizer,
+    private i18n: I18nService,
   ) {
     this.loader = createWorkbenchLoader(this.apiService.api);
     this.layoutLoader = createWidgetLayoutLoader(this.apiService.api);
+    this.greeting = this.resolveGreeting();
   }
 
   get canDiagnose(): boolean {
@@ -532,7 +537,7 @@ export class HomeComponent implements OnInit, OnDestroy, AfterViewChecked {
         }
         this.syncPolling();
       } else {
-        this.error = result.error || '工作台加载失败';
+        this.error = result.error || this.i18n.t('home.loadFailed');
       }
     } catch (ex) {
       this.error = ex instanceof Error ? ex.message : String(ex);
@@ -553,7 +558,7 @@ export class HomeComponent implements OnInit, OnDestroy, AfterViewChecked {
 
   startLayoutEdit(): void {
     this.layoutEditing = true;
-    this.layoutTip = '拖动卡片调整顺序，点击隐藏按钮可隐藏卡片';
+    this.layoutTip = this.i18n.t('home.layoutTipDrag');
   }
 
   cancelLayoutEdit(): void {
@@ -594,9 +599,9 @@ export class HomeComponent implements OnInit, OnDestroy, AfterViewChecked {
       const map = buildWidgetLayout(this.visibleWidgets, this.hiddenWidgets);
       if (await this.layoutLoader.save(map)) {
         this.layout = map;
-        this.layoutTip = '布局已保存';
+        this.layoutTip = this.i18n.t('home.layoutSaved');
       } else {
-        this.layoutTip = '布局保存失败';
+        this.layoutTip = this.i18n.t('home.layoutSaveFailed');
       }
     } finally {
       this.savingLayout = false;
@@ -608,10 +613,10 @@ export class HomeComponent implements OnInit, OnDestroy, AfterViewChecked {
     try {
       if (await this.layoutLoader.reset()) {
         this.layout = {};
-        this.layoutTip = '布局已重置';
+        this.layoutTip = this.i18n.t('home.layoutReset');
         if (this.view) this.applyLayout(this.view.widgets);
       } else {
-        this.layoutTip = '布局重置失败';
+        this.layoutTip = this.i18n.t('home.layoutResetFailed');
       }
     } finally {
       this.savingLayout = false;
@@ -704,7 +709,7 @@ export class HomeComponent implements OnInit, OnDestroy, AfterViewChecked {
           color: '#1677ff',
         },
         {
-          name: '内存',
+          name: this.i18n.t('common.memory'),
           type: 'line',
           smooth: true,
           symbol: single ? 'circle' : 'none',
@@ -765,11 +770,11 @@ export class HomeComponent implements OnInit, OnDestroy, AfterViewChecked {
 
   private resolveGreeting(): string {
     const hour = new Date().getHours();
-    if (hour < 6) return '夜深了';
-    if (hour < 12) return '早上好';
-    if (hour < 14) return '中午好';
-    if (hour < 18) return '下午好';
-    return '晚上好';
+    if (hour < 6) return this.i18n.t('home.greetingNight');
+    if (hour < 12) return this.i18n.t('home.greetingMorning');
+    if (hour < 14) return this.i18n.t('home.greetingNoon');
+    if (hour < 18) return this.i18n.t('home.greetingAfternoon');
+    return this.i18n.t('home.greetingEvening');
   }
 }
 

@@ -5,6 +5,8 @@
  * 约束对齐后端 `Auth/ResetPassword`：验证码必填、新密码不少于 6 位、两次输入一致。
  */
 
+import { translate } from './i18n.ts';
+
 /** 重置密码表单输入 */
 export interface ResetPasswordForm {
   username: string;
@@ -18,13 +20,13 @@ export interface ResetPasswordForm {
 export type ResetPasswordError = [keyof ResetPasswordForm, string];
 
 /** 校验重置密码表单 */
-export function validateResetPassword(form: ResetPasswordForm): ResetPasswordError | null {
-  if (!form.username) return ['username', '请输入手机号或邮箱'];
-  if (!form.code) return ['code', '请输入验证码'];
-  if (!form.newPassword) return ['newPassword', '请输入新密码'];
-  if (form.newPassword.length < 6) return ['newPassword', '密码不少于6位'];
-  if (!form.confirmPassword) return ['confirmPassword', '请再次输入新密码'];
-  if (form.newPassword !== form.confirmPassword) return ['confirmPassword', '两次密码不一致'];
+export function validateResetPassword(form: ResetPasswordForm, lang?: string | null): ResetPasswordError | null {
+  if (!form.username) return ['username', translate('forgot.errUsername', lang)];
+  if (!form.code) return ['code', translate('forgot.errCode', lang)];
+  if (!form.newPassword) return ['newPassword', translate('forgot.errNewPassword', lang)];
+  if (form.newPassword.length < 6) return ['newPassword', translate('forgot.errPasswordShort', lang)];
+  if (!form.confirmPassword) return ['confirmPassword', translate('forgot.errConfirm', lang)];
+  if (form.newPassword !== form.confirmPassword) return ['confirmPassword', translate('forgot.errMismatch', lang)];
 
   return null;
 }

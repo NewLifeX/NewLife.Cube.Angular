@@ -40,8 +40,10 @@ function toFileItem(row: Record<string, unknown>): FileItem {
 export interface SettingSection {
   key: string;
   path: string;
-  title: string;
-  description: string;
+  /** 标题词条键 */
+  titleKey: string;
+  /** 说明词条键 */
+  descriptionKey: string;
   /** true=单对象配置（ConfigController），false=列表型（跳转实体页） */
   config: boolean;
   /** true=列表型实体但按单对象编辑（短信/邮件配置只有一条当前配置） */
@@ -51,15 +53,15 @@ export interface SettingSection {
 
 /** 设置中心：5 个配置页 + 4 个列表页 */
 export const SETTING_SECTIONS: SettingSection[] = [
-  { key: 'core', path: '/Admin/Core', title: '核心配置', description: '系统名称、公司、版本与站点基础信息', config: true, icon: 'setting' },
-  { key: 'cube', path: '/Admin/Cube', title: '魔方设置', description: '界面、文件、上传、安全与 AI 开关', config: true, icon: 'appstore' },
-  { key: 'sys', path: '/Admin/Sys', title: '系统配置', description: '运行环境、数据与缓存参数', config: true, icon: 'database' },
-  { key: 'sms', path: '/Admin/SmsConfig', title: '短信配置', description: '短信服务商与签名模板', config: true, entityConfig: true, icon: 'mobile' },
-  { key: 'mail', path: '/Admin/MailConfig', title: '邮件配置', description: 'SMTP 服务器与发件人', config: true, entityConfig: true, icon: 'mail' },
-  { key: 'parameter', path: '/Admin/Parameter', title: '参数配置', description: '按名称分组的键值参数', config: false, icon: 'sliders' },
-  { key: 'lov', path: '/Admin/Lov', title: '值集管理', description: '枚举与数据字典', config: false, icon: 'tag' },
-  { key: 'menu', path: '/Admin/Menu', title: '菜单管理', description: '菜单树、权限与图标', config: false, icon: 'menu' },
-  { key: 'oauth', path: '/Admin/OAuthConfig', title: '第三方配置', description: 'OAuth/SSO 平台与回调', config: false, icon: 'key' },
+  { key: 'core', path: '/Admin/Core', titleKey: 'admin.section.core', descriptionKey: 'admin.section.coreDesc', config: true, icon: 'setting' },
+  { key: 'cube', path: '/Admin/Cube', titleKey: 'admin.section.cube', descriptionKey: 'admin.section.cubeDesc', config: true, icon: 'appstore' },
+  { key: 'sys', path: '/Admin/Sys', titleKey: 'admin.section.sys', descriptionKey: 'admin.section.sysDesc', config: true, icon: 'database' },
+  { key: 'sms', path: '/Admin/SmsConfig', titleKey: 'admin.section.sms', descriptionKey: 'admin.section.smsDesc', config: true, entityConfig: true, icon: 'mobile' },
+  { key: 'mail', path: '/Admin/MailConfig', titleKey: 'admin.section.mail', descriptionKey: 'admin.section.mailDesc', config: true, entityConfig: true, icon: 'mail' },
+  { key: 'parameter', path: '/Admin/Parameter', titleKey: 'admin.section.parameter', descriptionKey: 'admin.section.parameterDesc', config: false, icon: 'sliders' },
+  { key: 'lov', path: '/Admin/Lov', titleKey: 'admin.section.lov', descriptionKey: 'admin.section.lovDesc', config: false, icon: 'tag' },
+  { key: 'menu', path: '/Admin/Menu', titleKey: 'admin.section.menu', descriptionKey: 'admin.section.menuDesc', config: false, icon: 'menu' },
+  { key: 'oauth', path: '/Admin/OAuthConfig', titleKey: 'admin.section.oauth', descriptionKey: 'admin.section.oauthDesc', config: false, icon: 'key' },
 ];
 
 /**
@@ -144,15 +146,16 @@ export class AdminService {
   }
 
   /** 字段按分类分组（表单与设置共用） */
-  groupFields(fields: DataField[], groupBy: 'category' | 'flat' = 'category'): { title: string; fields: DataField[] }[] {
+  groupFields(fields: DataField[], groupBy: 'category' | 'flat' = 'category'): { title: string; titleKey?: string; fields: DataField[] }[] {
     if (groupBy === 'flat' || !fields.some((field) => !!field.category)) {
-      return [{ title: '基本信息', fields }];
+      return [{ title: '', titleKey: 'form.sectionBasic', fields }];
     }
-    const groups: { title: string; fields: DataField[] }[] = [];
+    const groups: { title: string; titleKey?: string; fields: DataField[] }[] = [];
     for (const field of fields) {
-      const title = field.category || '其它';
-      let group = groups.find((item) => item.title === title);
-      if (!group) groups.push(group = { title, fields: [] });
+      const title = field.category || '';
+      const titleKey = title ? undefined : 'form.sectionOther';
+      let group = groups.find((item) => item.title === title && item.titleKey === titleKey);
+      if (!group) groups.push(group = { title, titleKey, fields: [] });
       group.fields.push(field);
     }
     return groups;

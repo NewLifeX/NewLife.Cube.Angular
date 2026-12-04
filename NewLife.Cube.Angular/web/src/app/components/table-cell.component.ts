@@ -17,7 +17,9 @@ import {
   type CellKind,
 } from '../utils/table';
 import { sanitizeHtml } from '../utils/sanitize';
+import { I18nService } from '../services/i18n.service';
 import { renderMarkdown } from '../utils/markdown';
+import { TranslatePipe } from '../utils/translate.pipe';
 
 /**
  * 列表单元格渲染（C-03 / C-11 / C-13）。
@@ -29,7 +31,9 @@ import { renderMarkdown } from '../utils/markdown';
 @Component({
   selector: 'app-table-cell',
   standalone: true,
-  imports: [NzIconModule, NzTagModule, NzTooltipModule],
+  imports: [NzIconModule, NzTagModule, NzTooltipModule,
+    TranslatePipe,
+  ],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @switch (kind) {
@@ -66,12 +70,12 @@ import { renderMarkdown } from '../utils/markdown';
       }
       @case ('file') {
         <a [href]="fileUrl" target="_blank" rel="noopener noreferrer">
-          <span nz-icon nzType="paper-clip"></span>{{ text || '下载' }}
+          <span nz-icon nzType="paper-clip"></span>{{ text || ('common.download' | t) }}
         </a>
       }
       @case ('link') {
         <a [href]="url" [target]="field.target === '_blank' ? '_blank' : null" rel="noopener noreferrer"
-          (click)="onLink($event)">{{ text || field.text || '查看' }}</a>
+          (click)="onLink($event)">{{ text || field.text || ('common.view' | t) }}</a>
       }
       @case ('html') {
         <span class="cell-ellipsis" [nz-tooltip]="text" [innerHTML]="html"></span>
@@ -113,7 +117,10 @@ export class TableCellComponent {
   @Input() row: Record<string, unknown> = {};
   @Output() linkClick = new EventEmitter<Event>();
 
-  constructor(private sanitizer: DomSanitizer) {}
+  constructor(
+    private sanitizer: DomSanitizer,
+    private i18n: I18nService,
+  ) {}
 
   get kind(): CellKind {
     const renderer = this.renderer;
@@ -145,8 +152,8 @@ export class TableCellComponent {
       });
     }
     const alt = this.field.valueField ? getFieldValue(this.row, this.field.valueField) : undefined;
-    if (alt !== undefined && alt !== null && alt !== '') return cellText(this.field, alt);
-    return cellText(this.field, this.value);
+    if (alt !== undefined && alt !== null && alt !== '') return cellText(this.field, alt, this.i18n.lang());
+    return cellText(this.field, this.value, this.i18n.lang());
   }
 
   get isTrue(): boolean {

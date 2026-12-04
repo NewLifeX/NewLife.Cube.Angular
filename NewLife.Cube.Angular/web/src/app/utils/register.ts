@@ -16,6 +16,8 @@ type SecurityConfig = NonNullable<LoginConfig['security']>;
 /** 注册方式。 */
 export type RegisterMode = 'password' | 'mobile' | 'mail';
 
+import { translate } from './i18n.ts';
+
 /** 注册表单输入 */
 export interface RegisterFormInput {
   username: string;
@@ -118,6 +120,7 @@ export function validateRegister(
   config: RegisterConfig | null | undefined,
   mode: RegisterMode,
   options: RegisterValidationOptions = {},
+  lang?: string | null,
 ): RegisterValidationResult {
   const errors: RegisterFormErrors = {};
   const register = config?.register;
@@ -129,66 +132,66 @@ export function validateRegister(
 
   // 用户名：密码注册必填；验证码注册可选，但填写后至少 2 个字符
   if (mode === 'password' && !username) {
-    errors.username = '请输入用户名';
+    errors.username = translate('register.errUsernameRequired', lang);
   } else if (username && username.length < 2) {
-    errors.username = '用户名至少 2 个字符';
+    errors.username = translate('register.errUsernameShort', lang);
   }
 
   // 邮箱：邮箱注册或 requireMailVerify 时必填
   if (mode === 'mail' && !email) {
-    errors.email = '请输入邮箱';
+    errors.email = translate('register.errMailRequired', lang);
   } else if (register?.requireMailVerify === true && !email) {
-    errors.email = '需要邮箱验证，请填写邮箱';
+    errors.email = translate('register.errMailRequiredVerify', lang);
   } else if (email && !isValidEmail(email)) {
-    errors.email = '邮箱格式不正确';
+    errors.email = translate('register.errMailInvalid', lang);
   }
 
   // 手机号：手机注册或 requireMobileVerify 时必填
   if (mode === 'mobile' && !mobile) {
-    errors.mobile = '请输入手机号';
+    errors.mobile = translate('register.errMobileRequired', lang);
   } else if (register?.requireMobileVerify === true && !mobile) {
-    errors.mobile = '需要手机验证，请填写手机号';
+    errors.mobile = translate('register.errMobileRequiredVerify', lang);
   } else if (mobile && !isValidMobile(mobile)) {
-    errors.mobile = '手机号格式不正确';
+    errors.mobile = translate('register.errMobileInvalid', lang);
   }
 
   // 验证码：手机/邮箱验证码注册必填
   if (mode === 'mobile' && !input.code.trim()) {
-    errors.code = '请输入手机验证码';
+    errors.code = translate('register.errCodeSms', lang);
   } else if (mode === 'mail' && !input.code.trim()) {
-    errors.code = '请输入邮箱验证码';
+    errors.code = translate('register.errCodeMail', lang);
   }
 
   // 密码：密码注册必填；验证码注册可选。填写密码时必须二次确认且满足强度要求
   if (mode === 'password' && !password) {
-    errors.password = '请输入密码';
+    errors.password = translate('register.errPasswordRequired', lang);
   } else if (password) {
     if (!confirmPassword) {
-      errors.confirmPassword = '请再次输入密码';
+      errors.confirmPassword = translate('register.errConfirmRequired', lang);
     } else if (password !== confirmPassword) {
-      errors.confirmPassword = '两次输入密码不一致';
+      errors.confirmPassword = translate('register.errConfirmMismatch', lang);
     }
 
     const strength = config?.security?.passwordStrength?.trim();
     if (config?.security?.passwordComplexity !== false && strength && strength !== '*') {
       try {
         if (!new RegExp(strength).test(password)) {
-          errors.password = '密码强度不符合要求';
+          errors.password = translate('register.errPasswordWeak', lang);
         }
       } catch {
         // 后端正则可能包含 JavaScript 不支持的语法，此时交由后端做最终校验
       }
     }
   } else if (confirmPassword) {
-    errors.confirmPassword = '请先输入密码';
+    errors.confirmPassword = translate('register.errConfirmFirst', lang);
   }
 
   // 图片验证码：仅在当前场景需要时校验
   if (options.captchaRequired) {
     if (!options.captchaId) {
-      errors.captchaCode = '图片验证码加载失败，请刷新';
+      errors.captchaCode = translate('register.errCaptchaLoad', lang);
     } else if (!input.captchaCode.trim()) {
-      errors.captchaCode = '请输入图片验证码';
+      errors.captchaCode = translate('register.errCaptchaRequired', lang);
     }
   }
 
@@ -259,5 +262,5 @@ export function resolveRegisterTenant(query: Record<string, unknown> = {}): { ap
 export function getRegisterErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message) return error.message;
   if (typeof error === 'string' && error) return error;
-  return '注册失败，请稍后重试';
+  return translate('register.failed');
 }

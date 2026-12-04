@@ -39,6 +39,7 @@ import { findMenuChain } from '../utils/menu-search';
 import { filterVisibleMenus, isExternalMenuUrl } from '../utils/menu-icon';
 import { LANGUAGES } from '../utils/i18n';
 import { resolveError } from '../utils/http';
+import { TranslatePipe } from '../utils/translate.pipe';
 
 const TABS_KEY = 'cube.angular.tabs';
 
@@ -67,6 +68,7 @@ const TABS_KEY = 'cube.angular.tabs';
     NotifyBellComponent,
     MenuItemsComponent,
     AiAssistantComponent,
+    TranslatePipe,
   ],
   template: `
     <nz-layout style="min-height: 100vh">
@@ -82,7 +84,7 @@ const TABS_KEY = 'cube.angular.tabs';
           </div>
           @if (menuSearchEnabled && !appService.collapsed()) {
             <div class="menu-search">
-              <input nz-input nzSize="small" [(ngModel)]="menuKeyword" [placeholder]="appService.t('menu.search') + '（Ctrl+K）'" (click)="openSearch()" readonly />
+              <input nz-input nzSize="small" [(ngModel)]="menuKeyword" [placeholder]="appService.t('menu.search') + ('menu.shortcutSuffix' | t)" (click)="openSearch()" readonly />
             </div>
           }
           <ul nz-menu nzTheme="dark" nzMode="inline">
@@ -127,7 +129,7 @@ const TABS_KEY = 'cube.angular.tabs';
               </button>
             }
             @if (isNarrow) {
-              <button nz-button nzType="text" aria-label="菜单" (click)="mobileOpen = true">
+              <button nz-button nzType="text" [aria-label]="'permission.menu' | t" (click)="mobileOpen = true">
                 <span nz-icon nzType="menu-unfold"></span>
               </button>
             }
@@ -148,7 +150,7 @@ const TABS_KEY = 'cube.angular.tabs';
 
           <div class="header-right">
             @if (menuSearchEnabled) {
-              <button nz-button nzType="text" [nz-tooltip]="appService.t('menu.search') + '（Ctrl+K）'" (click)="openSearch()">
+              <button nz-button nzType="text" [nz-tooltip]="appService.t('menu.search') + ('menu.shortcutSuffix' | t)" (click)="openSearch()">
                 <span nz-icon nzType="search"></span>
               </button>
             }
@@ -162,7 +164,7 @@ const TABS_KEY = 'cube.angular.tabs';
               </a>
               <nz-dropdown-menu #tenantMenu="nzDropdownMenu">
                 <ul nz-menu>
-                  <li nz-menu-item nzDisabled class="menu-caption">{{ appService.t('tenant.current') }}：{{ currentTenantLabel }}</li>
+                  <li nz-menu-item nzDisabled class="menu-caption">{{ 'tenant.currentColon' | t }}{{ currentTenantLabel }}</li>
                   @for (tenant of tenantOptions; track tenant.id) {
                     <li nz-menu-item [nzSelected]="userService.user()?.tenantId === tenant.id" (click)="switchTenant(tenant.id)">
                       {{ tenant.name || tenant.code || tenant.id }}
@@ -240,7 +242,7 @@ const TABS_KEY = 'cube.angular.tabs';
         <nz-content class="layout-content">
           @if (bootError) {
             <nz-alert nzType="error" [nzMessage]="bootError" nzShowIcon class="section-gap">
-              <button nz-button nzSize="small" type="button" (click)="bootstrap()">重试</button>
+              <button nz-button nzSize="small" type="button" (click)="bootstrap()">{{ 'common.retry' | t }}</button>
             </nz-alert>
           }
           @if (tabs.length > 1) {
@@ -515,7 +517,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     }).catch((error) => {
       const resolved = resolveError(error);
       if (resolved.kind === 'unauthorized') this.redirectToLogin();
-      else this.bootError = resolved.message || '用户信息加载失败，请检查网络或后端服务';
+      else this.bootError = resolved.message || this.appService.t('layout.bootFailed');
     });
   }
 

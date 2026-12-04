@@ -32,6 +32,7 @@ import {
 import { formatDateTime } from '../../utils/format';
 import { resolveError } from '../../utils/http';
 import { sanitizeHtml } from '../../utils/sanitize';
+import { TranslatePipe } from '../../utils/translate.pipe';
 
 interface ChannelOption {
   value: string;
@@ -65,28 +66,26 @@ interface ChannelOption {
     NzSpinModule,
     NzTagModule,
     NzTooltipModule,
+    TranslatePipe,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <div class="page-head">
         <div>
-          <h1 class="page-title">消息中心</h1>
+          <h1 class="page-title">{{ 'nav.notify' | t }}</h1>
           <p class="page-subtitle">
             <span class="stream-dot" [class.online]="notify.online()"></span>
-            {{ notify.online() ? '实时连接正常' : '实时连接断开，已切换轮询' }} · 未读 {{ notify.unread() }} 条
+            {{ notify.online() ? ('notify.streamOnline' | t) : ('notify.streamOffline' | t) }} · {{ 'notify.unreadCount' | t: notify.unread() }}
           </p>
         </div>
         <div class="page-actions">
           <button nz-button (click)="refresh()" [nzLoading]="loading">
-            <span nz-icon nzType="reload"></span>刷新
-          </button>
+            <span nz-icon nzType="reload"></span>{{ 'register.captchaRefresh' | t }}</button>
           <button nz-button (click)="markAllRead()" [nzLoading]="markingAll">
-            <span nz-icon nzType="check"></span>全部已读
-          </button>
+            <span nz-icon nzType="check"></span>{{ 'notify.readAll' | t }}</button>
           <button nz-button (click)="openPreferences()">
-            <span nz-icon nzType="setting"></span>通知偏好
-          </button>
+            <span nz-icon nzType="setting"></span>{{ 'notify.preferences' | t }}</button>
         </div>
       </div>
 
@@ -95,11 +94,10 @@ interface ChannelOption {
       }
 
       <div class="notify-layout">
-        <nz-card nzSize="small" nzTitle="分类">
+        <nz-card nzSize="small" [nzTitle]="'common.category' | t">
           <ul class="category-list">
             <li [class.active]="!category" (click)="selectCategory('')">
-              <span nz-icon nzType="notification"></span> 全部
-              <span class="count">{{ total }}</span>
+              <span nz-icon nzType="notification"></span>{{ 'common.all' | t }}<span class="count">{{ total }}</span>
             </li>
             @for (item of categories; track item) {
               <li [class.active]="category === item" (click)="selectCategory(item)">
@@ -108,19 +106,19 @@ interface ChannelOption {
             }
           </ul>
           <div class="device-box">
-            <div class="muted">移动端推送</div>
-            <button nz-button nzSize="small" nzBlock type="button" (click)="registerDevice()">注册本机设备</button>
-            <button nz-button nzSize="small" nzBlock type="button" (click)="unregisterDevice()">注销本机设备</button>
+            <div class="muted">{{ 'notify.device' | t }}</div>
+            <button nz-button nzSize="small" nzBlock type="button" (click)="registerDevice()">{{ 'notify.registerDevice' | t }}</button>
+            <button nz-button nzSize="small" nzBlock type="button" (click)="unregisterDevice()">{{ 'notify.unregisterDevice' | t }}</button>
           </div>
         </nz-card>
 
         <nz-card nzSize="small">
           <div class="filter-row">
-            <input nz-input [(ngModel)]="keyword" placeholder="关键字" (keyup.enter)="refresh()" />
+            <input nz-input [(ngModel)]="keyword" [placeholder]="'common.keyword' | t" (keyup.enter)="refresh()" />
             <nz-select [(ngModel)]="readFilter" (ngModelChange)="refresh()" style="width: 110px">
-              <nz-option nzValue="" nzLabel="全部"></nz-option>
-              <nz-option nzValue="false" nzLabel="仅未读"></nz-option>
-              <nz-option nzValue="true" nzLabel="仅已读"></nz-option>
+              <nz-option nzValue="" [nzLabel]="'common.all' | t"></nz-option>
+              <nz-option nzValue="false" [nzLabel]="'notify.unreadOnly' | t"></nz-option>
+              <nz-option nzValue="true" [nzLabel]="'notify.onlyRead' | t"></nz-option>
             </nz-select>
             <button nz-button type="button" (click)="refresh()"><span nz-icon nzType="search"></span></button>
           </div>
@@ -131,7 +129,7 @@ interface ChannelOption {
                 <div class="notify-item" [class.unread]="!item.read" [class.active]="item.id === activeId" (click)="select(item)">
                   <p class="notify-title">
                     <span nz-icon [nzType]="iconOf(item.category)"></span>
-                    {{ item.title || '（无标题）' }}
+                    {{ item.title || ('notify.noSubject' | t) }}
                   </p>
                   <div class="notify-meta">
                     <nz-tag [nzColor]="levelColor(item.level)">{{ item.level || 'Info' }}</nz-tag>
@@ -140,7 +138,7 @@ interface ChannelOption {
                 </div>
               }
               @if (!items.length && !loading) {
-                <nz-empty nzNotFoundContent="暂无消息"></nz-empty>
+                <nz-empty [nzNotFoundContent]="'notify.empty' | t"></nz-empty>
               }
             </div>
           </nz-spin>
@@ -157,7 +155,7 @@ interface ChannelOption {
           }
         </nz-card>
 
-        <nz-card nzSize="small" nzTitle="消息详情">
+        <nz-card nzSize="small" [nzTitle]="'notify.detail' | t">
           @if (active) {
             <div class="notify-detail-head">
               <h3>{{ active.title }}</h3>
@@ -166,37 +164,37 @@ interface ChannelOption {
                 <nz-tag>{{ categoryLabel(active.category) }}</nz-tag>
                 <span>{{ active.createTime | date: 'yyyy-MM-dd HH:mm:ss' }}</span>
                 @if (active.handled) {
-                  <nz-tag nzColor="success">已处理</nz-tag>
+                  <nz-tag nzColor="success">{{ 'notify.msgHandled' | t }}</nz-tag>
                 }
               </div>
             </div>
             <div class="notify-content" [innerHTML]="activeContent"></div>
             <div class="notify-actions">
               @if (!active.read) {
-                <button nz-button nzType="primary" nzSize="small" (click)="markRead(active)">标记已读</button>
+                <button nz-button nzType="primary" nzSize="small" (click)="markRead(active)">{{ 'notify.markRead' | t }}</button>
               }
               @if (active.bizId && !active.handled) {
-                <button nz-button nzSize="small" (click)="handleItem(active)">处理</button>
+                <button nz-button nzSize="small" (click)="handleItem(active)">{{ 'notify.handle' | t }}</button>
               }
               @if (active.link) {
-                <a nz-button nzSize="small" [href]="active.link" target="_blank" rel="noopener noreferrer">打开链接</a>
+                <a nz-button nzSize="small" [href]="active.link" target="_blank" rel="noopener noreferrer">{{ 'notify.openLink' | t }}</a>
               }
-              <button nz-button nzDanger nzSize="small" nz-popconfirm nzPopconfirmTitle="确认删除该消息？" (nzOnConfirm)="remove(active)">删除</button>
+              <button nz-button nzDanger nzSize="small" nz-popconfirm [nzPopconfirmTitle]="'notify.deleteConfirm' | t" (nzOnConfirm)="remove(active)">{{ 'permission.flagDelete' | t }}</button>
             </div>
           } @else {
-            <nz-empty nzNotFoundContent="选择左侧消息查看详情"></nz-empty>
+            <nz-empty [nzNotFoundContent]="'notify.selectHint' | t"></nz-empty>
           }
         </nz-card>
       </div>
     </div>
 
-    <nz-modal [(nzVisible)]="preferencesVisible" nzTitle="通知偏好" [nzOkLoading]="savingPrefs" (nzOnOk)="savePreferences()" [nzWidth]="640">
+    <nz-modal [(nzVisible)]="preferencesVisible" [nzTitle]="'notify.preferences' | t" [nzOkLoading]="savingPrefs" (nzOnOk)="savePreferences()" [nzWidth]="640">
       <ng-container *nzModalContent>
-        <p class="muted">按分类选择接收渠道，未勾选的渠道不再给你发送该类通知。</p>
+        <p class="muted">{{ 'notify.prefsHint' | t }}</p>
         <table class="pref-table">
           <thead>
             <tr>
-              <th>分类</th>
+              <th>{{ 'common.category' | t }}</th>
               @for (channel of channels; track channel.value) {
                 <th>{{ channelLabel(channel.label) }}</th>
               }
@@ -354,7 +352,7 @@ export class NotifyComponent implements OnInit, OnDestroy {
         this.activeId = 0;
       }
     } catch (error) {
-      this.errorMessage = resolveError(error).message || '消息加载失败';
+      this.errorMessage = resolveError(error).message || this.appService.t('notify.errLoadFailed');
     } finally {
       this.loading = false;
     }
@@ -394,7 +392,7 @@ export class NotifyComponent implements OnInit, OnDestroy {
   openPreferences() {
     this.preferencesVisible = true;
     void this.loadPreferences().catch((error) => {
-      this.message.error(resolveError(error).message || '偏好加载失败');
+      this.message.error(resolveError(error).message || this.appService.t('notify.errPrefsLoadFailed'));
       this.preferenceRows = this.categories.map((category) => ({
         category,
         channels: ['InApp', 'Mail', 'Sms', 'AppPush'],
@@ -407,9 +405,9 @@ export class NotifyComponent implements OnInit, OnDestroy {
       await this.notify.markRead(item.id, item.bizId);
       item.read = true;
       this.active = { ...item };
-      this.message.success('已标记已读');
+      this.message.success(this.appService.t('notify.msgMarkedRead'));
     } catch (error) {
-      this.message.error(resolveError(error).message || '操作失败');
+      this.message.error(resolveError(error).message || this.appService.t('common.failed'));
     }
   }
 
@@ -418,9 +416,9 @@ export class NotifyComponent implements OnInit, OnDestroy {
     try {
       await this.notify.markAllRead();
       for (const item of this.items) item.read = true;
-      this.message.success('已全部标记已读');
+      this.message.success(this.appService.t('notify.msgAllRead'));
     } catch (error) {
-      this.message.error(resolveError(error).message || '操作失败');
+      this.message.error(resolveError(error).message || this.appService.t('common.failed'));
     } finally {
       this.markingAll = false;
     }
@@ -431,9 +429,9 @@ export class NotifyComponent implements OnInit, OnDestroy {
       await this.notify.handle(item.bizId);
       item.handled = true;
       this.active = { ...item };
-      this.message.success('已处理');
+      this.message.success(this.appService.t('notify.msgHandled'));
     } catch (error) {
-      this.message.error(resolveError(error).message || '处理失败');
+      this.message.error(resolveError(error).message || this.appService.t('notify.errHandleFailed'));
     }
   }
 
@@ -446,9 +444,9 @@ export class NotifyComponent implements OnInit, OnDestroy {
         this.active = null;
         this.activeId = 0;
       }
-      this.message.success('已删除');
+      this.message.success(this.appService.t('notify.msgDeleted'));
     } catch (error) {
-      this.message.error(resolveError(error).message || '删除失败');
+      this.message.error(resolveError(error).message || this.appService.t('common.deleteFailed'));
     }
   }
 
@@ -458,10 +456,10 @@ export class NotifyComponent implements OnInit, OnDestroy {
       for (const row of this.preferenceRows) {
         await this.notify.savePreference(row.category, row.channels.join(','));
       }
-      this.message.success('偏好已保存');
+      this.message.success(this.appService.t('notify.msgPrefsSaved'));
       this.preferencesVisible = false;
     } catch (error) {
-      this.message.error(resolveError(error).message || '保存失败');
+      this.message.error(resolveError(error).message || this.appService.t('common.saveFailed'));
     } finally {
       this.savingPrefs = false;
     }
@@ -478,18 +476,18 @@ export class NotifyComponent implements OnInit, OnDestroy {
   async registerDevice() {
     try {
       await this.notify.registerDevice();
-      this.message.success('本机设备已注册');
+      this.message.success(this.appService.t('notify.msgDeviceRegistered'));
     } catch (error) {
-      this.message.error(resolveError(error).message || '注册失败');
+      this.message.error(resolveError(error).message || this.appService.t('notify.errRegisterDevice'));
     }
   }
 
   async unregisterDevice() {
     try {
       await this.notify.unregisterDevice();
-      this.message.success('本机设备已注销');
+      this.message.success(this.appService.t('notify.msgDeviceUnregistered'));
     } catch (error) {
-      this.message.error(resolveError(error).message || '注销失败');
+      this.message.error(resolveError(error).message || this.appService.t('notify.errUnregisterDevice'));
     }
   }
 

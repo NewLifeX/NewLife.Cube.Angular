@@ -15,8 +15,10 @@ import { NzTabsModule } from 'ng-zorro-antd/tabs';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { ApiService } from '../../services/api.service';
+import { I18nService } from '../../services/i18n.service';
 import { resolveError } from '../../utils/http';
 import { sanitizeHtml } from '../../utils/sanitize';
+import { TranslatePipe } from '../../utils/translate.pipe';
 
 interface NameValue {
   name: string;
@@ -62,18 +64,19 @@ interface AssemblyRow {
     NzTableModule,
     NzTabsModule,
     NzTagModule,
+    TranslatePipe,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="page">
       <div class="page-head">
         <div>
-          <h1 class="page-title">维护工具</h1>
-          <p class="page-subtitle">数据库、模型、值集、通知与服务器运行信息</p>
+          <h1 class="page-title">{{ 'tools.title' | t }}</h1>
+          <p class="page-subtitle">{{ 'tools.subtitle' | t }}</p>
         </div>
         <div class="page-actions">
-          <a nz-button routerLink="/admin/settings/core">设置中心</a>
-          <a nz-button routerLink="/admin/files">文件管理</a>
+          <a nz-button routerLink="/admin/settings/core">{{ 'settings.title' | t }}</a>
+          <a nz-button routerLink="/admin/files">{{ 'file.title' | t }}</a>
         </div>
       </div>
 
@@ -87,8 +90,8 @@ interface AssemblyRow {
             <a [routerLink]="tool.path" class="tool-link">
               <span nz-icon [nzType]="tool.icon" class="tool-icon"></span>
               <div>
-                <div class="tool-title">{{ tool.title }}</div>
-                <div class="muted">{{ tool.description }}</div>
+                <div class="tool-title">{{ tool.titleKey | t }}</div>
+                <div class="muted">{{ tool.descriptionKey | t }}</div>
               </div>
             </a>
           </nz-card>
@@ -97,22 +100,22 @@ interface AssemblyRow {
 
       <nz-card nzSize="small">
         <nz-tabs>
-          <nz-tab nzTitle="服务器变量">
+          <nz-tab [nzTitle]="'tools.tabServer' | t">
             <nz-table [nzData]="serverVars" nzSize="small" [nzShowPagination]="false" [nzFrontPagination]="false">
-              <thead><tr><th nzWidth="240px">名称</th><th>值</th></tr></thead>
+              <thead><tr><th nzWidth="240px">{{ 'common.name' | t }}</th><th>{{ 'common.value' | t }}</th></tr></thead>
               <tbody>
                 @for (row of serverVars; track row.name) {
                   <tr><td>{{ row.name }}</td><td class="mono">{{ row.value }}</td></tr>
                 }
               </tbody>
             </nz-table>
-            @if (!serverVars.length) { <nz-empty nzNotFoundContent="暂无数据"></nz-empty> }
+            @if (!serverVars.length) { <nz-empty [nzNotFoundContent]="'common.empty' | t"></nz-empty> }
           </nz-tab>
 
-          <nz-tab nzTitle="进程模块">
+          <nz-tab [nzTitle]="'tools.tabModules' | t">
             <nz-spin [nzSpinning]="loadingProcess">
               <nz-table [nzData]="processes" nzSize="small" [nzShowPagination]="false" [nzFrontPagination]="false">
-                <thead><tr><th>模块</th><th nzWidth="160px">版本</th><th nzWidth="120px">大小</th><th>路径</th></tr></thead>
+                <thead><tr><th>{{ 'common.module' | t }}</th><th nzWidth="160px">{{ 'common.version' | t }}</th><th nzWidth="120px">{{ 'common.size' | t }}</th><th>{{ 'common.path' | t }}</th></tr></thead>
                 <tbody>
                   @for (row of processes; track row.fileName) {
                     <tr>
@@ -127,10 +130,10 @@ interface AssemblyRow {
             </nz-spin>
           </nz-tab>
 
-          <nz-tab nzTitle="程序集">
+          <nz-tab [nzTitle]="'common.assembly' | t">
             <nz-spin [nzSpinning]="loadingAssembly">
               <nz-table [nzData]="assemblies" nzSize="small" [nzShowPagination]="false" [nzFrontPagination]="false">
-                <thead><tr><th>程序集</th><th nzWidth="160px">版本</th><th nzWidth="200px">编译时间</th></tr></thead>
+                <thead><tr><th>{{ 'common.assembly' | t }}</th><th nzWidth="160px">{{ 'common.version' | t }}</th><th nzWidth="200px">{{ 'common.buildTime' | t }}</th></tr></thead>
                 <tbody>
                   @for (row of assemblies; track row.name) {
                     <tr>
@@ -144,13 +147,13 @@ interface AssemblyRow {
             </nz-spin>
           </nz-tab>
 
-          <nz-tab nzTitle="维护操作">
+          <nz-tab [nzTitle]="'tools.tabMaintenance' | t">
             <div class="danger-zone">
-              <nz-alert nzType="warning" nzMessage="以下操作会影响运行中的站点，仅开发模式与系统管理员可用。" nzShowIcon></nz-alert>
+              <nz-alert nzType="warning" [nzMessage]="'tools.warning' | t" nzShowIcon></nz-alert>
               <div class="action-row">
-                <button nz-button nzType="primary" [nzLoading]="freeing" (click)="freeMemory()">释放内存</button>
-                <button nz-button nzType="primary" nzDanger nz-popconfirm nzPopconfirmTitle="重启站点后当前连接会断开，确认继续？" (nzOnConfirm)="restart()">重启站点</button>
-                <button nz-button (click)="resetLayout()">重置工作台布局</button>
+                <button nz-button nzType="primary" [nzLoading]="freeing" (click)="freeMemory()">{{ 'tools.freeMemory' | t }}</button>
+                <button nz-button nzType="primary" nzDanger nz-popconfirm [nzPopconfirmTitle]="'tools.restartConfirm' | t" (nzOnConfirm)="restart()">{{ 'tools.restart' | t }}</button>
+                <button nz-button (click)="resetLayout()">{{ 'tools.resetLayout' | t }}</button>
               </div>
             </div>
           </nz-tab>
@@ -191,16 +194,16 @@ interface AssemblyRow {
 })
 export class ToolsComponent implements OnInit {
   tools = [
-    { path: '/Admin/Db', title: '数据库表', description: '查看数据表与执行 SQL', icon: 'database' },
-    { path: '/Admin/XCode', title: '实体模型', description: '实体元数据与结构', icon: 'table' },
-    { path: '/Admin/Lov', title: '值集', description: '枚举与数据字典', icon: 'tag' },
-    { path: '/Admin/NotificationSend', title: '通知发送', description: '向用户/角色发送站内信', icon: 'send' },
-    { path: '/Admin/NotificationRecord', title: '通知记录', description: '发送与投递记录', icon: 'bell' },
-    { path: '/Admin/User', title: '用户管理', description: '用户、角色与在线状态', icon: 'team' },
-    { path: '/Admin/Log', title: '系统日志', description: '操作与异常日志', icon: 'read' },
-    { path: '/Admin/Menu', title: '菜单管理', description: '菜单树与权限位', icon: 'menu' },
-    { path: '/Cube/CronJob', title: '定时作业', description: 'Cron 调度、启停与立即执行', icon: 'clock-circle' },
-    { path: '/Cube/Widget', title: '工作台部件', description: '部件启停、分组与排序', icon: 'appstore' },
+    { path: '/Admin/Db', titleKey: 'tools.entryDb', descriptionKey: 'tools.entryDbDesc', icon: 'database' },
+    { path: '/Admin/XCode', titleKey: 'tools.entryModel', descriptionKey: 'tools.entryModelDesc', icon: 'table' },
+    { path: '/Admin/Lov', titleKey: 'tools.entryLov', descriptionKey: 'tools.entryLovDesc', icon: 'tag' },
+    { path: '/Admin/NotificationSend', titleKey: 'tools.entryNotifySend', descriptionKey: 'tools.entryNotifySendDesc', icon: 'send' },
+    { path: '/Admin/NotificationRecord', titleKey: 'tools.entryNotifyRecord', descriptionKey: 'tools.entryNotifyRecordDesc', icon: 'bell' },
+    { path: '/Admin/User', titleKey: 'tools.entryUser', descriptionKey: 'tools.entryUserDesc', icon: 'team' },
+    { path: '/Admin/Log', titleKey: 'tools.entryLog', descriptionKey: 'tools.entryLogDesc', icon: 'read' },
+    { path: '/Admin/Menu', titleKey: 'tools.entryMenu', descriptionKey: 'tools.entryMenuDesc', icon: 'menu' },
+    { path: '/Cube/CronJob', titleKey: 'tools.entryCron', descriptionKey: 'tools.entryCronDesc', icon: 'clock-circle' },
+    { path: '/Cube/Widget', titleKey: 'tools.entryWidget', descriptionKey: 'tools.entryWidgetDesc', icon: 'appstore' },
   ];
   serverVars: NameValue[] = [];
   processes: ProcessRow[] = [];
@@ -213,6 +216,7 @@ export class ToolsComponent implements OnInit {
   constructor(
     private api: ApiService,
     private message: NzMessageService,
+    private i18n: I18nService,
   ) {}
 
   async ngOnInit() {
@@ -228,7 +232,7 @@ export class ToolsComponent implements OnInit {
         ...(data?.request ?? []).map((item) => ({ name: 'Request.' + item.name, value: String(item.value ?? '') })),
       ];
     } catch (error) {
-      this.errorMessage = resolveError(error).message || '服务器变量加载失败';
+      this.errorMessage = resolveError(error).message || this.i18n.t('tools.errServerVars');
     }
     void this.loadProcesses();
     void this.loadAssemblies();
@@ -264,9 +268,9 @@ export class ToolsComponent implements OnInit {
     try {
       const res = await this.api.api.client.get('/api/Admin/Index/MemoryFree');
       const body = res.data as { message?: string; data?: unknown };
-      this.message.success(body?.message || '内存已释放');
+      this.message.success(body?.message || this.i18n.t('tools.msgMemoryFreed'));
     } catch (error) {
-      this.message.error(resolveError(error).message || '操作失败');
+      this.message.error(resolveError(error).message || this.i18n.t('common.failed'));
     } finally {
       this.freeing = false;
     }
@@ -275,18 +279,18 @@ export class ToolsComponent implements OnInit {
   async restart() {
     try {
       await this.api.api.client.post('/api/Admin/Index/Restart');
-      this.message.success('站点正在重启');
+      this.message.success(this.i18n.t('tools.msgRestarting'));
     } catch (error) {
-      this.message.error(resolveError(error).message || '重启失败');
+      this.message.error(resolveError(error).message || this.i18n.t('tools.errRestartFailed'));
     }
   }
 
   async resetLayout() {
     try {
       await this.api.api.client.post('/api/Admin/Index/ResetWidgetLayout');
-      this.message.success('工作台布局已重置');
+      this.message.success(this.i18n.t('tools.msgLayoutReset'));
     } catch (error) {
-      this.message.error(resolveError(error).message || '重置失败');
+      this.message.error(resolveError(error).message || this.i18n.t('tools.errResetFailed'));
     }
   }
 }

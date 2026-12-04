@@ -6,6 +6,7 @@
  */
 
 import type { DataField } from '@newlifex/cube';
+import { translate } from './i18n.ts';
 
 /** 空值判定 */
 function isBlank(value: unknown): boolean {
@@ -26,9 +27,9 @@ export function formatDateTime(value: unknown, withTime = true): string {
 }
 
 /** 单元格文本 */
-export function formatFieldValue(field: DataField | null | undefined, value: unknown): string {
+export function formatFieldValue(field: DataField | null | undefined, value: unknown, lang?: string | null): string {
   if (isBlank(value)) return '';
-  if (Array.isArray(value)) return value.map((item) => formatFieldValue(field, item)).join(', ');
+  if (Array.isArray(value)) return value.map((item) => formatFieldValue(field, item, lang)).join(', ');
   if (typeof value === 'object') {
     try {
       return JSON.stringify(value);
@@ -38,7 +39,7 @@ export function formatFieldValue(field: DataField | null | undefined, value: unk
   }
 
   const typeName = (field?.typeName ?? '').toLowerCase();
-  if (typeName === 'boolean') return value === true || value === 'true' || value === 1 ? '是' : '否';
+  if (typeName === 'boolean') return value === true || value === 'true' || value === 1 ? translate('common.yes', lang) : translate('common.no', lang);
   if (typeName === 'datetime') return formatDateTime(value);
   if (typeName === 'date') return formatDateTime(value, false);
 

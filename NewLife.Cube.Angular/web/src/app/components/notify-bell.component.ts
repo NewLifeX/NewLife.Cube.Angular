@@ -11,6 +11,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import { NotifyService } from '../services/notify.service';
 import { notifyLevelColor, type NotificationItem } from '../utils/notify';
+import { TranslatePipe } from '../utils/translate.pipe';
 
 /**
  * 通知铃铛（F-01）。
@@ -21,12 +22,14 @@ import { notifyLevelColor, type NotificationItem } from '../utils/notify';
 @Component({
   selector: 'app-notify-bell',
   standalone: true,
-  imports: [SlicePipe, RouterLink, NzBadgeModule, NzButtonModule, NzDropdownModule, NzEmptyModule, NzIconModule, NzTagModule, NzTooltipModule],
+  imports: [SlicePipe, RouterLink, NzBadgeModule, NzButtonModule, NzDropdownModule, NzEmptyModule, NzIconModule, NzTagModule, NzTooltipModule,
+    TranslatePipe,
+  ],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <a nz-dropdown [nzDropdownMenu]="bellMenu" nzTrigger="click" nzPlacement="bottomRight" class="bell" (nzVisibleChange)="onVisible($event)">
       <nz-badge [nzCount]="notify.unread()" [nzOverflowCount]="99" nzSize="small" [nzDot]="false">
-        <button nz-button nzType="text" aria-label="通知" title="通知">
+        <button nz-button nzType="text" [aria-label]="'notify.bell' | t" [title]="'notify.bell' | t">
           <span nz-icon nzType="bell"></span>
         </button>
       </nz-badge>
@@ -34,8 +37,8 @@ import { notifyLevelColor, type NotificationItem } from '../utils/notify';
     <nz-dropdown-menu #bellMenu="nzDropdownMenu">
       <div class="bell-panel">
         <div class="bell-head">
-          <span>最近消息</span>
-          <a routerLink="/notify" class="bell-all">查看全部</a>
+          <span>{{ 'notify.recent' | t }}</span>
+          <a routerLink="/notify" class="bell-all">{{ 'notify.viewAll' | t }}</a>
         </div>
         @if (notify.recentItems().length) {
           <ul class="bell-list">
@@ -43,7 +46,7 @@ import { notifyLevelColor, type NotificationItem } from '../utils/notify';
               <li class="bell-item" [class.unread]="!item.read" (click)="read(item)">
                 <div class="bell-title">
                   <nz-tag [nzColor]="levelColor(item.level)">{{ item.level || 'Info' }}</nz-tag>
-                  <span>{{ item.title || '（无标题）' }}</span>
+                  <span>{{ item.title || ('notify.noSubject' | t) }}</span>
                 </div>
                 <div class="bell-meta">
                   <span>{{ item.category }}</span>
@@ -53,11 +56,11 @@ import { notifyLevelColor, type NotificationItem } from '../utils/notify';
             }
           </ul>
         } @else {
-          <nz-empty nzNotFoundContent="暂无未读消息"></nz-empty>
+          <nz-empty [nzNotFoundContent]="'notify.noUnread' | t"></nz-empty>
         }
         <div class="bell-foot">
-          <a routerLink="/notify">消息中心</a>
-          <a routerLink="/profile/security">通知偏好</a>
+          <a routerLink="/notify">{{ 'nav.notify' | t }}</a>
+          <a routerLink="/profile/security">{{ 'notify.preferences' | t }}</a>
         </div>
       </div>
     </nz-dropdown-menu>
