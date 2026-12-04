@@ -2,59 +2,78 @@ import {
   AfterViewChecked,
   Component,
   ElementRef,
+  HostListener,
   OnDestroy,
   OnInit,
   QueryList,
   ViewChildren,
+  ChangeDetectionStrategy,
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { NgClass } from '@angular/common';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
-import { NzTableModule } from 'ng-zorro-antd/table';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzCardModule } from 'ng-zorro-antd/card';
-import { NzFormModule } from 'ng-zorro-antd/form';
-import { NzModalModule } from 'ng-zorro-antd/modal';
-import { NzMessageService } from 'ng-zorro-antd/message';
 import { NzDescriptionsModule } from 'ng-zorro-antd/descriptions';
+import { NzDividerModule } from 'ng-zorro-antd/divider';
+import { NzDropdownModule } from 'ng-zorro-antd/dropdown';
+import { NzEmptyModule } from 'ng-zorro-antd/empty';
+import { NzFormModule } from 'ng-zorro-antd/form';
+import { NzGridModule } from 'ng-zorro-antd/grid';
+import { NzIconModule } from 'ng-zorro-antd/icon';
+import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzPopconfirmModule } from 'ng-zorro-antd/popconfirm';
 import { NzSpaceModule } from 'ng-zorro-antd/space';
-import { NzIconModule } from 'ng-zorro-antd/icon';
-import { NzDividerModule } from 'ng-zorro-antd/divider';
-import { NzDropDownModule } from 'ng-zorro-antd/dropdown';
-import { NzEmptyModule } from 'ng-zorro-antd/empty';
+import { NzSpinModule } from 'ng-zorro-antd/spin';
+import { NzTableModule } from 'ng-zorro-antd/table';
 import { NzTagModule } from 'ng-zorro-antd/tag';
-import { NzToolTipModule } from 'ng-zorro-antd/tooltip';
-import { NzGridModule } from 'ng-zorro-antd/grid';
+import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
+import { NzMessageService } from 'ng-zorro-antd/message';
 import {
   Auth,
   EXPORT_FORMATS,
+  applyFieldPreset,
   getFieldValue,
+  getPagePreset,
+  isBlankValue,
   resolveColumnAlign,
   resolveColumnWidth,
   resolveModelKey,
-  resolveUrl,
+  resolveRequestUrl,
   toggleListView,
   validateRequiredFields,
   normalizeChartList,
   type DataField,
   type EntityMeta,
   type PageSetting,
+  type PagePreset,
+  type ToolbarItem,
 } from '@newlifex/cube';
 import * as echarts from 'echarts';
 import { ApiService } from '../../services/api.service';
 import { UserService } from '../../services/user.service';
 import { PrefsService } from '../../services/prefs.service';
 import { AiService } from '../../services/ai.service';
+import { DirtyStateService } from '../../services/dirty-state.service';
 import { FieldInputComponent } from '../../components/field-input.component';
 import { ColumnSettingComponent } from '../../components/column-setting.component';
+import { TableCellComponent } from '../../components/table-cell.component';
+import { CronJobComponent } from '../cube/cron-job.component';
+import { WidgetComponent } from '../cube/widget.component';
 import { applyColumnPrefs, defaultColumnPrefs, type ColumnPrefs } from '../../utils/columns';
 import { buildTreeRows, detectTreeField } from '../../utils/tree';
 import { buildSearchParams, isKeywordField, isRangeField } from '../../utils/search';
 import { formatFieldValue, rowKeyOf } from '../../utils/format';
 import { mergeAiFillValues } from '../../utils/ai';
+import { resolveError } from '../../utils/http';
+import { normalizeImportResult, toImportErrorCsv, type ImportResult } from '../../utils/import-result';
+import { IMPORT_ACCEPT } from '../../utils/sanitize';
+import { cellClass, cellText, rowClassOf } from '../../utils/table';
+import { renderMarkdown } from '../../utils/markdown';
+import { sanitizeHtml } from '../../utils/sanitize';
 
 /** 开发模式操作 */
 const DEVELOP_ACTIONS = [
@@ -64,269 +83,519 @@ const DEVELOP_ACTIONS = [
   { act: 'Clear', label: '清空数据表', danger: true },
 ];
 
+interface FieldGroup {
+  title: string;
+  fields: DataField[];
+}
+
+/** CLR 数值类型名（小写） */
+const NUMBER_TYPE_NAMES = new Set([
+  'int16', 'int32', 'int64', 'uint16', 'uint32', 'uint64', 'byte', 'sbyte', 'single', 'double', 'decimal',
+]);
+
+/**
+ * 表单控件产出的字符串还原为字段声明的类型。
+ * 下拉/枚举选项的 value 是字符串，后端按 int 反序列化枚举与数值字段，直接提交会报“请求数据格式不正确”。
+ * 带数据源的 String 字段（如 RoleIds="1,2"）保持文本。
+ */
+function coerceFieldValue(field: DataField, value: unknown): unknown {
+  if (value === null || value === undefined || value === '') return value;
+  if (value instanceof Date) return value;
+  if (Array.isArray(value)) return value.map((item) => coerceFieldValue(field, item));
+  const typeName = (field.typeName ?? '').toLowerCase();
+  if (NUMBER_TYPE_NAMES.has(typeName)) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : value;
+  }
+  if (field.dataSource && typeName !== 'string' && typeName !== 'boolean' && typeName !== 'guid') {
+    const text = String(value);
+    if (/^-?\d+$/.test(text)) return Number(text);
+  }
+  return value;
+}
+
+/** 特殊页识别：这些路径没有 /meta，由专页渲染（H-06） */
+function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
+  const lower = (path || '').toLowerCase().replace(/\/+$/, '');
+  if (lower.endsWith('/cube/cronjob')) return 'cronjob';
+  if (lower.endsWith('/cube/widget')) return 'widget';
+  return '';
+}
+
+/**
+ * 动态实体页（列表 / 表单 / 详情 / 单对象配置）。
+ *
+ * 全部由 `/meta` 驱动：搜索区按 ItemType 渲染控件，表格按 ItemType 渲染单元格，
+ * 表单按分类分组 + 三列/两列/单列响应式栅格，底部固定操作栏，支持 fieldErrors、必填、说明、未保存确认、附件上传。
+ * 无 meta 或接口型控制器显示降级说明而不是白屏/404（H-07）。
+ */
 @Component({
   selector: 'app-dynamic-page',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, NzAlertModule,
-    NzTableModule, NzButtonModule, NzCardModule, NzFormModule,
-    NzModalModule, NzDescriptionsModule, NzPopconfirmModule,
-    NzSpaceModule, NzIconModule, NzDividerModule,
-    NzDropDownModule, NzEmptyModule, NzTagModule, NzToolTipModule, NzGridModule,
-    FieldInputComponent, ColumnSettingComponent,
+    FormsModule,
+    NgClass,
+    RouterLink,
+    NzAlertModule,
+    NzButtonModule,
+    NzCardModule,
+    NzDescriptionsModule,
+    NzDividerModule,
+    NzDropdownModule,
+    NzEmptyModule,
+    NzFormModule,
+    NzGridModule,
+    NzIconModule,
+    NzModalModule,
+    NzPopconfirmModule,
+    NzSpaceModule,
+    NzSpinModule,
+    NzTableModule,
+    NzTagModule,
+    NzTooltipModule,
+    FieldInputComponent,
+    ColumnSettingComponent,
+    TableCellComponent,
+    CronJobComponent,
+    WidgetComponent,
   ],
   template: `
-    @if (viewMode === 'chart') {
-      @if (chartList.length) {
-        <nz-card style="margin-bottom: 16px;">
-          @for (opt of chartList; track $index) {
-            <div #chartContainer style="width: 100%; height: 400px;"></div>
+    @if (specialPage === 'cronjob') {
+      <app-cron-job></app-cron-job>
+    } @else if (specialPage === 'widget') {
+      <app-widget-page></app-widget-page>
+    } @else if (degrade) {
+      <div class="degrade-card card-flat">
+        <div class="degrade-icon"><span nz-icon nzType="file"></span></div>
+        <h2 class="page-title">页面暂不支持</h2>
+        <p class="muted">{{ degrade.reason }}</p>
+        <p><span class="muted">请求路径：</span><span class="degrade-path">{{ degrade.path }}</span></p>
+        <div class="degrade-actions">
+          <button nz-button nzType="primary" (click)="reloadPage()">重试</button>
+          <a nz-button routerLink="/home">返回首页</a>
+          @if (canDevelop) {
+            <a nz-button routerLink="/admin/tools">维护工具</a>
           }
+        </div>
+      </div>
+    } @else {
+      @if (loadError) {
+        <nz-alert nzType="error" [nzMessage]="loadError" nzShowIcon class="section-gap">
+          <button nz-button nzSize="small" type="button" (click)="loadData()">重试</button>
+        </nz-alert>
+      }
+      @if (viewMode === 'chart') {
+        @if (chartList.length) {
+          <nz-card style="margin-bottom: 16px;">
+            @for (opt of chartList; track $index) {
+              <div #chartContainer style="width: 100%; height: 400px;"></div>
+            }
+          </nz-card>
+        } @else {
+          <nz-empty nzNotFoundContent="暂无图表" style="margin-bottom: 16px"></nz-empty>
+        }
+      }
+
+      @if (searchFields.length && !configMode) {
+        <nz-card style="margin-bottom: 16px;">
+          <form nz-form nzLayout="inline" (ngSubmit)="handleSearch()">
+            @for (field of visibleSearchFields; track field.name) {
+              <nz-form-item>
+                <nz-form-label>{{ field.displayName || field.name }}</nz-form-label>
+                <nz-form-control>
+                  @if (isRange(field)) {
+                    <div class="range-row">
+                      <app-field-input [field]="rangeStartField(field)" [value]="searchForm[field.name]" mode="search"
+                        (valueChange)="searchForm[field.name] = $event"></app-field-input>
+                      <span class="range-sep">~</span>
+                      <app-field-input [field]="rangeEndField(field)" [value]="searchForm[rangeEndName(field)]" mode="search"
+                        (valueChange)="searchForm[rangeEndName(field)] = $event"></app-field-input>
+                    </div>
+                  } @else {
+                    <app-field-input [field]="field" [value]="searchForm[field.name]" mode="search"
+                      (valueChange)="onSearchValueChange(field, $event)"></app-field-input>
+                  }
+                </nz-form-control>
+              </nz-form-item>
+            }
+            <nz-form-item>
+              <nz-space>
+                <button *nzSpaceItem nz-button nzType="primary" type="submit">
+                  <span nz-icon nzType="search"></span>搜索
+                </button>
+                <button *nzSpaceItem nz-button type="button" (click)="handleReset()">重置</button>
+                @if (searchFields.length > searchCollapseAt) {
+                  <button *nzSpaceItem nz-button type="button" nzType="link" (click)="searchExpanded = !searchExpanded">
+                    {{ searchExpanded ? '收起' : '展开更多' }}
+                  </button>
+                }
+              </nz-space>
+            </nz-form-item>
+          </form>
+        </nz-card>
+      }
+
+      @if (configMode) {
+        <nz-card nzTitle="系统设置">
+          <div nz-card-extra>
+            <button nz-button nzType="primary" [nzLoading]="submitLoading" [disabled]="!canEdit" (click)="handleConfigSave()">保存</button>
+          </div>
+          @if (formError) {
+            <nz-alert nzType="error" [nzMessage]="formError" nzShowIcon style="margin-bottom: 12px"></nz-alert>
+          }
+          <form nz-form nzLayout="vertical">
+            @for (group of formGroups; track group.title) {
+              <div class="form-group">
+                <h3 class="section-title">{{ group.title }}</h3>
+                <div nz-row [nzGutter]="[16, 0]">
+                  @for (field of group.fields; track field.name) {
+                    <div nz-col [nzXs]="24" [nzMd]="isWideField(field) ? 24 : 12">
+                      <nz-form-item>
+                        <nz-form-label [nzRequired]="!!field.required">{{ field.displayName || field.name }}</nz-form-label>
+                        <nz-form-control>
+                          <app-field-input [field]="field" [value]="formData[formKeyOf(field, formData)]"
+                            [typePath]="typePath" [recordId]="rowId(formData) ?? 0"
+                            (valueChange)="onFormValueChange(field, $event)"></app-field-input>
+                          @if (field.description) {
+                            <div class="field-hint">{{ field.description }}</div>
+                          }
+                          @if (fieldErrors[field.name]) {
+                            <div class="field-error">{{ fieldErrors[field.name] }}</div>
+                          }
+                        </nz-form-control>
+                      </nz-form-item>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          </form>
         </nz-card>
       } @else {
-        <nz-empty nzNotFoundContent="暂无图表" style="margin-bottom: 16px"></nz-empty>
+        <div class="toolbar">
+          <nz-space>
+            @if (canAdd) {
+              <button *nzSpaceItem nz-button nzType="primary" (click)="handleAdd()">
+                <span nz-icon nzType="plus"></span>新增
+              </button>
+            }
+            <button *nzSpaceItem nz-button (click)="loadData()">
+              <span nz-icon nzType="reload"></span>刷新
+            </button>
+            <button *nzSpaceItem nz-button (click)="toggleView()">
+              <span nz-icon [nzType]="viewMode === 'table' ? 'fund' : 'table'"></span>
+              {{ viewMode === 'table' ? '图表' : '表格' }}
+            </button>
+            @if (allListFields.length) {
+              <app-column-setting *nzSpaceItem [fields]="allListFields" [prefs]="columnPrefs"
+                (prefsChange)="onColumnPrefsChange($event)"></app-column-setting>
+            }
+            @for (item of customToolbar; track item.name) {
+              <button *nzSpaceItem nz-button type="button" [nzDanger]="item.type === 'danger'" (click)="runToolbar(item)">
+                @if (item.icon) { <span nz-icon [nzType]="item.icon"></span> }
+                {{ item.displayName || item.name }}
+              </button>
+            }
+            @if (canDelete) {
+              <button *nzSpaceItem nz-button nzDanger type="button" (click)="openDeleteAll()">
+                <span nz-icon nzType="delete"></span>删除全部
+              </button>
+            }
+            @if (canDevelop) {
+              <button *nzSpaceItem nz-button nz-dropdown [nzDropdownMenu]="developMenu">
+                <span nz-icon nzType="thunderbolt"></span>高级 <span nz-icon nzType="down"></span>
+              </button>
+              <nz-dropdown-menu #developMenu="nzDropdownMenu">
+                <ul nz-menu>
+                  @for (item of developActions; track item.act) {
+                    <li nz-menu-item [class.danger-item]="item.danger" (click)="handleDevelop(item.act, item.label)">{{ item.label }}</li>
+                  }
+                </ul>
+              </nz-dropdown-menu>
+            }
+          </nz-space>
+
+          <nz-space>
+            @if (showToolbar && canExport) {
+              <button *nzSpaceItem nz-button nz-dropdown [nzDropdownMenu]="exportMenu">
+                <span nz-icon nzType="download"></span>导出 <span nz-icon nzType="down"></span>
+              </button>
+              <nz-dropdown-menu #exportMenu="nzDropdownMenu">
+                <ul nz-menu>
+                  @for (opt of exportOptions; track opt.key) {
+                    <li nz-menu-item (click)="handleExport(opt.key)">{{ opt.label }}</li>
+                  }
+                </ul>
+              </nz-dropdown-menu>
+            }
+            @if (showToolbar && canImport) {
+              <button *nzSpaceItem nz-button type="button" [nzLoading]="importing" (click)="importInput.click()">
+                <span nz-icon nzType="upload"></span>导入
+              </button>
+              <input #importInput type="file" class="hidden-input" [accept]="importAccept" (change)="onImportFile($event)" />
+            }
+          </nz-space>
+        </div>
+
+        @if (selectable && checkedIds.size) {
+          <div class="batch-bar">
+            <span>已选 {{ checkedIds.size }} 项</span>
+            @if (canDelete) {
+              <button nz-button nzType="primary" nzDanger nzSize="small" nz-popconfirm nzPopconfirmTitle="确认删除选中记录？" (nzOnConfirm)="handleBatchDelete()">
+                <span nz-icon nzType="delete"></span>删除选中
+              </button>
+            }
+            @for (item of customBatch; track item.name) {
+              <button nz-button nzSize="small" type="button" (click)="runToolbar(item)">
+                {{ item.displayName || item.name }}
+              </button>
+            }
+            @if (canBatchEnable) {
+              <button nz-button nzSize="small" type="button" nz-popconfirm nzPopconfirmTitle="确认启用选中记录？" (nzOnConfirm)="handleBatchEnable(true)">
+                <span nz-icon nzType="check"></span>批量启用
+              </button>
+              <button nz-button nzSize="small" type="button" nz-popconfirm nzPopconfirmTitle="确认停用选中记录？" (nzOnConfirm)="handleBatchEnable(false)">
+                <span nz-icon nzType="stop"></span>批量停用
+              </button>
+            }
+            <button nz-button nzType="link" nzSize="small" (click)="clearSelection()">取消选择</button>
+          </div>
+        }
+
+        <nz-table
+          #basicTable
+          [style.display]="viewMode === 'table' ? null : 'none'"
+          [nzData]="displayData"
+          [nzLoading]="loading"
+          [nzPageIndex]="pageIndex"
+          [nzPageSize]="pageSize"
+          [nzTotal]="total"
+          [nzFrontPagination]="false"
+          [nzScroll]="{ x: tableScrollX }"
+          [nzShowSizeChanger]="!treeField"
+          [nzShowPagination]="!treeField"
+          [nzNoResult]="emptyTemplate"
+          (nzPageIndexChange)="onPageChange($event)"
+          (nzPageSizeChange)="onPageSizeChange($event)"
+        >
+          <thead>
+            <tr>
+              @if (selectable) {
+                <th nzShowCheckbox [nzLeft]="true" [(nzChecked)]="allChecked" (nzCheckedChange)="onAllChecked($event)"></th>
+              }
+              @for (field of displayFields; track field.name) {
+                <th
+                  [nzWidth]="columnWidthPx(field)"
+                  [nzAlign]="columnAlign(field)"
+                  [nzLeft]="field.fixed === 'left'"
+                  [nzRight]="field.fixed === 'right'"
+                  [title]="field.headerTitle || field.description || null">
+                  {{ field.header || field.displayName || field.name }}
+                </th>
+              }
+              <th nzWidth="180px" [nzRight]="true">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of basicTable.data; track rowId(row)) {
+              <tr [class]="rowClass(row)" (dblclick)="onRowDblclick(row)">
+                @if (selectable) {
+                  <td nzShowCheckbox [nzLeft]="true" [nzChecked]="checkedIds.has(rowId(row))" (nzCheckedChange)="onItemChecked(rowId(row), $event)"></td>
+                }
+                @for (field of displayFields; track field.name; let first = $first) {
+                  <td [ngClass]="cellCss(field, row)" [nzAlign]="columnAlign(field)" [nzLeft]="field.fixed === 'left'" [nzRight]="field.fixed === 'right'">
+                    @if (first && treeField) {
+                      <span [style.padding-left.px]="(row['__depth'] || 0) * 16">
+                        @if (row['__hasChildren']) {
+                          <button nz-button nzType="text" nzSize="small" class="tree-toggle" aria-label="展开/收起" (click)="toggleExpand(row, $event)">
+                            {{ expandedKeys.has(rowId(row)) ? '▾' : '▸' }}
+                          </button>
+                        }
+                        <app-table-cell [field]="field" [row]="row" (linkClick)="onFieldLink(field, row, $event)"></app-table-cell>
+                      </span>
+                    } @else {
+                      <app-table-cell [field]="field" [row]="row" (linkClick)="onFieldLink(field, row, $event)"></app-table-cell>
+                    }
+                  </td>
+                }
+                <td [nzRight]="true">
+                  <button nz-button nzType="link" nzSize="small" (click)="handleDetail(row)">详情</button>
+                  @if (typePath === '/Admin/Role') {
+                    <button nz-button nzType="link" nzSize="small" (click)="openPermission(row)">权限</button>
+                  }
+                  @if (typePath === '/Admin/User') {
+                    <button nz-button nzType="link" nzSize="small" (click)="openUserRoles(row)">角色</button>
+                  }
+                  @if (canEdit) {
+                    <button nz-button nzType="link" nzSize="small" (click)="handleEdit(row)">编辑</button>
+                  }
+                  @if (canDelete) {
+                    @if (isDeleted(row)) {
+                      <button nz-button nzType="link" nzSize="small" nz-popconfirm nzPopconfirmTitle="确认恢复该记录？" (nzOnConfirm)="handleRestore(row)">恢复</button>
+                    } @else {
+                      <button nz-button nzType="link" nzDanger nzSize="small" nz-popconfirm nzPopconfirmTitle="确认删除？" (nzOnConfirm)="handleDelete(row)">删除</button>
+                    }
+                  }
+                </td>
+              </tr>
+            }
+            @if (showFooter && statData) {
+              <tr class="stat-row">
+                @if (selectable) {
+                  <td></td>
+                }
+                @for (field of displayFields; track field.name; let idx = $index) {
+                  <td [nzAlign]="columnAlign(field)">
+                    @if (idx === 0) {
+                      总计
+                    } @else {
+                      {{ statText(field) }}
+                    }
+                  </td>
+                }
+                <td></td>
+              </tr>
+            }
+          </tbody>
+        </nz-table>
       }
     }
 
-    @if (searchFields.length) {
-      <nz-card style="margin-bottom: 16px;">
-        <form nz-form nzLayout="inline" (ngSubmit)="handleSearch()">
-          @for (field of searchFields; track field.name) {
-            <nz-form-item>
-              <nz-form-label>{{ field.displayName || field.name }}</nz-form-label>
-              <nz-form-control>
-                @if (isRange(field)) {
-                  <div class="range-row">
-                    <app-field-input [field]="rangeStartField(field)" [value]="searchForm[field.name]"
-                      (valueChange)="searchForm[field.name] = $event"></app-field-input>
-                    <span class="range-sep">~</span>
-                    <app-field-input [field]="rangeEndField(field)" [value]="searchForm[rangeEndName(field)]"
-                      (valueChange)="searchForm[rangeEndName(field)] = $event"></app-field-input>
-                  </div>
-                } @else {
-                  <app-field-input [field]="field" [value]="searchForm[field.name]"
-                    (valueChange)="searchForm[field.name] = $event"></app-field-input>
-                }
-              </nz-form-control>
-            </nz-form-item>
-          }
-          <nz-form-item>
-            <nz-space>
-              <button *nzSpaceItem nz-button nzType="primary" type="submit">
-                <span nz-icon nzType="search"></span>搜索
-              </button>
-              <button *nzSpaceItem nz-button type="button" (click)="handleReset()">重置</button>
-            </nz-space>
-          </nz-form-item>
-        </form>
-      </nz-card>
-    }
+    <ng-template #emptyTemplate>
+      <nz-empty nzNotFoundContent="暂无数据"></nz-empty>
+    </ng-template>
 
-    @if (configMode) {
-      <nz-card nzTitle="系统设置">
-        <div nz-card-extra>
-          <button nz-button nzType="primary" [nzLoading]="submitLoading" [disabled]="!canEdit" (click)="handleConfigSave()">保存</button>
-        </div>
-        @if (formError) {
-          <nz-alert nzType="error" [nzMessage]="formError" nzShowIcon style="margin-bottom: 12px"></nz-alert>
-        }
-        <form nz-form nzLayout="vertical">
-          <div nz-row [nzGutter]="16">
-            @for (field of editFields; track field.name) {
-              <div nz-col [nzXs]="24" [nzMd]="12">
-                <nz-form-item>
-                  <nz-form-label [nzRequired]="!!field.required">{{ field.displayName || field.name }}</nz-form-label>
-                  <nz-form-control>
-                    <app-field-input [field]="field" [value]="formData[formKeyOf(field, formData)]"
-                      (valueChange)="onFormValueChange(field, $event)"></app-field-input>
-                    @if (field.description) {
-                      <div class="field-hint">{{ field.description }}</div>
-                    }
-                  </nz-form-control>
-                </nz-form-item>
-              </div>
-            }
-          </div>
-        </form>
-      </nz-card>
-    } @else {
-    <div class="toolbar">
-      <nz-space>
-        @if (canAdd) {
-          <button *nzSpaceItem nz-button nzType="primary" (click)="handleAdd()">
-            <span nz-icon nzType="plus"></span>新增
-          </button>
-        }
-        @if (canDelete && selectable) {
-          <button *nzSpaceItem nz-button nzDanger [disabled]="!checkedIds.size" (click)="handleBatchDelete()">
-            <span nz-icon nzType="delete"></span>批量删除
-          </button>
-        }
-        <button *nzSpaceItem nz-button (click)="loadData()">
-          <span nz-icon nzType="reload"></span>刷新
-        </button>
-        <button *nzSpaceItem nz-button (click)="toggleView()">{{ viewMode === 'table' ? '图表' : '表格' }}</button>
-        @if (allListFields.length) {
-          <app-column-setting *nzSpaceItem [fields]="allListFields" [prefs]="columnPrefs"
-            (prefsChange)="onColumnPrefsChange($event)"></app-column-setting>
-        }
-        @if (canDevelop) {
-          <button *nzSpaceItem nz-button nz-dropdown [nzDropdownMenu]="developMenu">
-            <span nz-icon nzType="thunderbolt"></span>高级 <span nz-icon nzType="down"></span>
-          </button>
-          <nz-dropdown-menu #developMenu="nzDropdownMenu">
-            <ul nz-menu>
-              @for (item of developActions; track item.act) {
-                <li nz-menu-item [class.danger-item]="item.danger" (click)="handleDevelop(item.act, item.label)">{{ item.label }}</li>
-              }
-            </ul>
-          </nz-dropdown-menu>
-        }
-      </nz-space>
-
-      <nz-space>
-        @if (showToolbar && canExport) {
-          <button *nzSpaceItem nz-button nz-dropdown [nzDropdownMenu]="exportMenu">
-            <span nz-icon nzType="download"></span>导出 <span nz-icon nzType="down"></span>
-          </button>
-          <nz-dropdown-menu #exportMenu="nzDropdownMenu">
-            <ul nz-menu>
-              @for (opt of exportOptions; track opt.key) {
-                <li nz-menu-item (click)="handleExport(opt.key)">{{ opt.label }}</li>
-              }
-            </ul>
-          </nz-dropdown-menu>
-        }
-        @if (showToolbar && canImport) {
-          <button *nzSpaceItem nz-button type="button" [nzLoading]="importing" (click)="importInput.click()">
-            <span nz-icon nzType="upload"></span>导入
-          </button>
-          <input #importInput type="file" class="hidden-input" accept=".xlsx,.xls,.csv,.json,.xml" (change)="onImportFile($event)" />
-        }
-      </nz-space>
-    </div>
-
-    <nz-table
-      #basicTable
-      [style.display]="viewMode === 'table' ? null : 'none'"
-      [nzData]="displayData"
-      [nzLoading]="loading"
-      [nzPageIndex]="pageIndex"
-      [nzPageSize]="pageSize"
-      [nzTotal]="total"
-      [nzFrontPagination]="false"
-      [nzScroll]="{ x: tableScrollX }"
-      [nzShowSizeChanger]="!treeField"
-      [nzShowPagination]="!treeField"
-      (nzPageIndexChange)="onPageChange($event)"
-      (nzPageSizeChange)="onPageSizeChange($event)"
-    >
-      <thead>
-        <tr>
-          @if (selectable) {
-            <th nzShowCheckbox [(nzChecked)]="allChecked" (nzCheckedChange)="onAllChecked($event)"></th>
-          }
-          @for (field of displayFields; track field.name) {
-            <th [nzWidth]="columnWidthPx(field)" [style.text-align]="columnAlign(field)" [title]="field.headerTitle || field.description || null">
-              {{ field.header || field.displayName || field.name }}
-            </th>
-          }
-          <th nzWidth="180px">操作</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (row of basicTable.data; track rowId(row)) {
-          <tr (dblclick)="onRowDblclick(row)">
-            @if (selectable) {
-              <td nzShowCheckbox [nzChecked]="checkedIds.has(rowId(row))" (nzCheckedChange)="onItemChecked(rowId(row), $event)"></td>
-            }
-            @for (field of displayFields; track field.name; let first = $first) {
-              <td [style.text-align]="columnAlign(field)">
-                @if (first && treeField) {
-                  <span [style.padding-left.px]="(row['__depth'] || 0) * 16">
-                    @if (row['__hasChildren']) {
-                      <button nz-button nzType="text" nzSize="small" class="tree-toggle" (click)="toggleExpand(row, $event)">
-                        {{ expandedKeys.has(rowId(row)) ? '▾' : '▸' }}
-                      </button>
-                    }
-                    @if (field.url) {
-                      <a [href]="fieldUrl(field, row)" [target]="field.target === '_blank' ? '_blank' : null" rel="noopener noreferrer"
-                        (click)="onFieldLink(field, row, $event)">{{ fieldText(field, row) || '查看' }}</a>
-                    } @else {
-                      {{ fieldText(field, row) }}
-                    }
-                  </span>
-                } @else if (field.url) {
-                  <a [href]="fieldUrl(field, row)" [target]="field.target === '_blank' ? '_blank' : null" rel="noopener noreferrer"
-                    (click)="onFieldLink(field, row, $event)">{{ fieldText(field, row) || '查看' }}</a>
-                } @else {
-                  {{ fieldText(field, row) }}
-                }
-              </td>
-            }
-            <td>
-              <button nz-button nzType="link" nzSize="small" (click)="handleDetail(row)">详情</button>
-              @if (canEdit) {
-                <button nz-button nzType="link" nzSize="small" (click)="handleEdit(row)">编辑</button>
-              }
-              @if (canDelete) {
-                @if (isDeleted(row)) {
-                  <button nz-button nzType="link" nzSize="small" nz-popconfirm nzPopconfirmTitle="确认恢复该记录？" (nzOnConfirm)="handleRestore(row)">恢复</button>
-                } @else {
-                  <button nz-button nzType="link" nzDanger nzSize="small" nz-popconfirm nzPopconfirmTitle="确认删除？" (nzOnConfirm)="handleDelete(row)">删除</button>
-                }
-              }
-            </td>
-          </tr>
-        }
-        @if (showFooter && statData) {
-          <tr class="stat-row">
-            @if (selectable) {
-              <td></td>
-            }
-            @for (field of displayFields; track field.name; let idx = $index) {
-              <td>{{ idx === 0 ? '合计' : fieldText(field, statData) }}</td>
-            }
-            <td></td>
-          </tr>
-        }
-      </tbody>
-    </nz-table>
-    }
-
-    <nz-modal [(nzVisible)]="formVisible" [nzTitle]="isEdit ? '编辑' : '新增'"     [nzWidth]="680"
-      [nzBodyStyle]="{ 'max-height': '65vh', 'overflow-y': 'auto' }"
+    <!-- 新增 / 编辑 -->
+    <nz-modal [(nzVisible)]="formVisible" [nzTitle]="isEdit ? '编辑' : '新增'" nzWrapClassName="cube-form-modal"
       (nzOnCancel)="closeForm()" (nzOnOk)="handleFormSubmit()" [nzOkLoading]="submitLoading">
       <ng-container *nzModalContent>
         @if (formError) {
           <nz-alert nzType="error" [nzMessage]="formError" nzShowIcon style="margin-bottom: 12px" />
         }
+        @if (fieldErrorCount) {
+          <nz-alert nzType="warning" [nzMessage]="'有 ' + fieldErrorCount + ' 个字段需要修正'" nzShowIcon style="margin-bottom: 12px" />
+        }
         <form nz-form nzLayout="vertical">
-          @for (field of formFields; track field.name) {
-            <nz-form-item>
-              <nz-form-label [nzRequired]="!!field.required">{{ field.displayName || field.name }}</nz-form-label>
-              <nz-form-control>
-                <app-field-input [field]="field" [value]="formData[formKeyOf(field, formData)]"
-                  (valueChange)="onFormValueChange(field, $event)"></app-field-input>
-              </nz-form-control>
-            </nz-form-item>
+          @for (group of formGroups; track group.title) {
+            @if (formGroups.length > 1) {
+              <h4 class="form-group-title">{{ group.title }}</h4>
+            }
+            <div nz-row [nzGutter]="[16, 0]">
+              @for (field of group.fields; track field.name) {
+                <div nz-col [nzXs]="24" [nzMd]="24" [nzLg]="isWideField(field) ? 24 : 12" [nzXl]="isWideField(field) ? 24 : 8">
+                  <nz-form-item>
+                    <nz-form-label [nzRequired]="isRequired(field)">{{ field.displayName || field.name }}</nz-form-label>
+                    <nz-form-control>
+                      <app-field-input [field]="field" [value]="formData[formKeyOf(field, formData)]"
+                        [typePath]="typePath" [recordId]="rowId(formData) ?? 0"
+                        (valueChange)="onFormValueChange(field, $event)"></app-field-input>
+                      @if (field.description) {
+                        <div class="field-hint">{{ field.description }}</div>
+                      }
+                      @if (fieldErrors[field.name]) {
+                        <div class="field-error">{{ fieldErrors[field.name] }}</div>
+                      }
+                    </nz-form-control>
+                  </nz-form-item>
+                </div>
+              }
+            </div>
           }
         </form>
       </ng-container>
+      <div *nzModalFooter class="form-modal-footer">
+        <span class="required-hint">* 为必填</span>
+        <div class="form-modal-actions">
+          <button nz-button type="button" (click)="closeForm()">取消</button>
+          <button nz-button nzType="primary" type="button" [nzLoading]="submitLoading" (click)="handleFormSubmit()">保存</button>
+        </div>
+      </div>
     </nz-modal>
 
-    <nz-modal [(nzVisible)]="detailVisible" nzTitle="详情" [nzWidth]="680" [nzFooter]="null" (nzOnCancel)="closeDetail()">
+    <!-- 未保存确认 -->
+    <nz-modal [(nzVisible)]="unsavedVisible" nzTitle="未保存的修改" [nzWidth]="440" (nzOnCancel)="unsavedVisible = false">
+      <ng-container *nzModalContent>
+        <p>当前表单有未保存的修改，离开将丢失。</p>
+      </ng-container>
+      <div *nzModalFooter>
+        <button nz-button type="button" (click)="unsavedVisible = false">继续编辑</button>
+        <button nz-button nzType="primary" nzDanger type="button" (click)="discardAndClose()">放弃修改</button>
+      </div>
+    </nz-modal>
+
+    <!-- 详情 -->
+    <nz-modal [(nzVisible)]="detailVisible" nzTitle="详情" [nzWidth]="720" [nzFooter]="null" (nzOnCancel)="closeDetail()">
       <ng-container *nzModalContent>
         <nz-descriptions nzBordered [nzColumn]="1">
           @for (field of detailFields; track field.name) {
             <nz-descriptions-item [nzTitle]="field.displayName || field.name">
-              {{ fieldText(field, detailData) || '-' }}
+              @if (detailKind(field) === 'markdown') {
+                <div class="ai-md" [innerHTML]="detailHtml(field)"></div>
+              } @else if (detailKind(field) === 'html') {
+                <div [innerHTML]="detailHtml(field)"></div>
+              } @else if (detailKind(field) === 'image' && detailImage(field)) {
+                <img class="detail-image" [src]="detailImage(field)" [alt]="field.displayName || field.name" />
+              } @else {
+                {{ detailText(field) || '-' }}
+              }
             </nz-descriptions-item>
           }
         </nz-descriptions>
       </ng-container>
     </nz-modal>
+
+    <!-- 删除全部 -->
+    <nz-modal [(nzVisible)]="deleteAllVisible" nzTitle="删除全部" [nzOkDanger]="true" [nzOkLoading]="deletingAll"
+      nzOkText="删除" (nzOnCancel)="deleteAllVisible = false" (nzOnOk)="confirmDeleteAll()" [nzWidth]="440">
+      <ng-container *nzModalContent>
+        <p>{{ deleteAllMessage }}</p>
+        <p class="muted">条件：{{ deleteAllConditionText }}</p>
+      </ng-container>
+    </nz-modal>
+
+    <!-- 导入结果：汇总 + 可滚动明细分表 + 失败行 CSV（C-07） -->
+    <nz-modal [(nzVisible)]="importResultVisible" nzTitle="导入结果" [nzFooter]="null" (nzOnCancel)="importResultVisible = false" [nzWidth]="680">
+      <ng-container *nzModalContent>
+        @if (importResult) {
+          <div class="import-summary">
+            <span>总计 <b>{{ importResult.total }}</b></span>
+            <span class="is-success">成功 <b>{{ importResult.success }}</b></span>
+            <span>无效 <b>{{ importResult.invalid }}</b></span>
+            <span [class.is-danger]="importResult.failed > 0">失败 <b>{{ importResult.failed }}</b></span>
+          </div>
+          @if (importResult.message) {
+            <p class="muted import-message">{{ importResult.message }}</p>
+          }
+          @if (importResult.errors.length) {
+            <div class="import-errors-head">
+              <span>失败行会被跳过，详情见下表</span>
+              <button nz-button nzType="link" nzSize="small" (click)="downloadImportErrors()">下载失败行 CSV</button>
+            </div>
+            <div class="import-errors">
+              <table class="import-table">
+                <thead>
+                  <tr><th style="width: 72px">行号</th><th style="width: 140px">来源</th><th>原因</th></tr>
+                </thead>
+                <tbody>
+                  @for (row of importResult.errors; track $index) {
+                    <tr>
+                      <td class="import-line">{{ row.line > 0 ? row.line : '—' }}</td>
+                      <td>{{ row.sheet || '—' }}</td>
+                      <td class="import-error-cell">{{ row.message }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+          <div class="import-footer">
+            <button nz-button type="button" (click)="importResultVisible = false">关闭</button>
+          </div>
+        }
+      </ng-container>
+    </nz-modal>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [
     `
       .toolbar {
@@ -342,17 +611,17 @@ const DEVELOP_ACTIONS = [
         gap: 6px;
       }
       .range-sep {
-        color: var(--cube-text-secondary);
+        color: var(--text-3);
       }
       .hidden-input {
         display: none;
       }
-      .stat-row {
-        background: rgba(127, 127, 127, 0.08);
+      .stat-row > td {
+        background: var(--bg-fill-2);
         font-weight: 600;
       }
       .danger-item {
-        color: #ff4d4f;
+        color: var(--danger);
       }
       .tree-toggle {
         min-width: 20px;
@@ -361,7 +630,126 @@ const DEVELOP_ACTIONS = [
       .field-hint {
         margin-top: 4px;
         font-size: 12px;
-        color: var(--cube-text-secondary);
+        color: var(--text-3);
+      }
+      .field-error {
+        margin-top: 4px;
+        font-size: 12px;
+        color: var(--danger);
+      }
+      .form-group {
+        margin-bottom: var(--sp-4);
+      }
+      .form-group-title {
+        margin: var(--sp-3) 0 var(--sp-2);
+        font-size: var(--fs-card-title);
+        font-weight: 600;
+        color: var(--text-1);
+      }
+      .form-modal-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--sp-3);
+      }
+      .form-modal-actions {
+        display: flex;
+        gap: var(--sp-2);
+      }
+      .required-hint {
+        font-size: var(--fs-caption);
+        color: var(--danger);
+      }
+      .batch-bar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 8px 12px;
+        margin-bottom: 8px;
+        background: var(--brand-bg);
+        border: 1px solid var(--brand);
+        border-radius: var(--radius);
+      }
+      .degrade-actions {
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+        margin-top: var(--sp-4);
+      }
+      .detail-image {
+        max-width: 320px;
+        max-height: 240px;
+        object-fit: contain;
+      }
+      .import-summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 20px;
+        margin-bottom: 8px;
+        padding: 8px 12px;
+        border-radius: var(--radius);
+        background: var(--bg-fill-2);
+      }
+      .import-summary .is-success {
+        color: var(--success);
+      }
+      .import-summary .is-danger {
+        color: var(--danger);
+      }
+      .import-message {
+        margin: 0 0 8px;
+        font-size: 12px;
+      }
+      .import-errors-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 4px;
+        font-size: 12px;
+        color: var(--text-3);
+      }
+      .import-errors {
+        max-height: 260px;
+        overflow: auto;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+      }
+      .import-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+      .import-table th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        padding: 6px 8px;
+        text-align: left;
+        font-weight: 600;
+        background: var(--table-head, var(--bg-fill-2));
+        border-bottom: 1px solid var(--border);
+      }
+      .import-table td {
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
+      }
+      .import-table tr:last-child td {
+        border-bottom: 0;
+      }
+      .import-line {
+        color: var(--danger);
+        white-space: nowrap;
+      }
+      .import-error-cell {
+        word-break: break-word;
+      }
+      .import-footer {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 12px;
       }
     `,
   ],
@@ -380,21 +768,31 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   addFields: DataField[] = [];
   editFields: DataField[] = [];
   detailFields: DataField[] = [];
-  columnPrefs: ColumnPrefs = { hidden: [], order: [] };
+  formGroups: FieldGroup[] = [];
+  columnPrefs: ColumnPrefs = { hidden: [], order: [], fixed: {} };
+
+  toolbarItems: ToolbarItem[] = [];
+  customToolbar: ToolbarItem[] = [];
+  customBatch: ToolbarItem[] = [];
+  rowClassField = '';
 
   tableData: Record<string, any>[] = [];
   displayData: Record<string, any>[] = [];
   expandedKeys = new Set<any>();
+  treeKeys = new Set<any>();
   treeField: string | undefined;
   softDeleteField: string | undefined;
   loading = false;
   importing = false;
+  deletingAll = false;
   pageIndex = 1;
   pageSize = 20;
   total = 0;
   statData: Record<string, any> | null = null;
 
   searchForm: Record<string, any> = {};
+  searchExpanded = false;
+  searchCollapseAt = 6;
   checkedIds = new Set<any>();
   allChecked = false;
 
@@ -403,9 +801,34 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   formData: Record<string, any> = {};
   submitLoading = false;
   formError = '';
+  fieldErrors: Record<string, string> = {};
+  private _dirty = false;
+  unsavedVisible = false;
+
+  get dirty(): boolean {
+    return this._dirty;
+  }
+
+  set dirty(value: boolean) {
+    this._dirty = value;
+    this.dirtyState.set(`dynamic:${this.typePath}`, value);
+  }
 
   detailVisible = false;
   detailData: Record<string, any> = {};
+
+  deleteAllVisible = false;
+  deleteAllMessage = '';
+  deleteAllConditionText = '';
+
+  importResult: ImportResult | null = null;
+  importResultVisible = false;
+  importAccept = IMPORT_ACCEPT.join(',');
+
+  degrade: { path: string; reason: string } | null = null;
+  loadError = '';
+  /** 无 /meta 的专页（H-06）：定时作业 / 工作台部件 */
+  specialPage: 'cronjob' | 'widget' | '' = '';
 
   // 权限与页面开关
   canAdd = false;
@@ -425,6 +848,24 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
 
   get showFooter(): boolean {
     return this.setting.enableFooter !== false;
+  }
+
+  /** 批量启用/停用：实体含 Enable 字段且拥有修改权限 */
+  get canBatchEnable(): boolean {
+    return this.canEdit && this.allListFields.some((field) => field.name.toLowerCase() === 'enable');
+  }
+
+  get importAcceptText(): string {
+    return IMPORT_ACCEPT.join(' / ');
+  }
+
+  get visibleSearchFields(): DataField[] {
+    if (this.searchExpanded || this.searchFields.length <= this.searchCollapseAt) return this.searchFields;
+    return this.searchFields.slice(0, this.searchCollapseAt);
+  }
+
+  get fieldErrorCount(): number {
+    return Object.keys(this.fieldErrors).filter((key) => !!this.fieldErrors[key]).length;
   }
 
   exportOptions = EXPORT_FORMATS;
@@ -449,6 +890,10 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
 
   private routeSub?: Subscription;
   private unregisterFill?: () => void;
+  private languageHandler = () => {
+    if (this.specialPage) return;
+    this.loadFields().then(() => this.loadData()).catch((error) => void this.handleLoadError(error));
+  };
 
   constructor(
     private route: ActivatedRoute,
@@ -458,13 +903,21 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     private prefs: PrefsService,
     private ai: AiService,
     private message: NzMessageService,
+    private dirtyState: DirtyStateService,
   ) {}
 
   ngOnInit() {
     this.routeSub = this.route.url.subscribe((segments) => {
+      this.dirty = false;
       this.typePath = '/' + segments.map((s) => s.path).join('/');
+      this.degrade = null;
       this.pageIndex = 1;
       this.checkedIds.clear();
+      this.specialPage = detectSpecialPage(this.typePath);
+      if (this.specialPage) {
+        this.loadError = '';
+        return;
+      }
       this.updatePermissions();
       this.loadFields()
         .then(() => this.loadData())
@@ -472,6 +925,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
       void this.loadChartData();
     });
     window.addEventListener('resize', this.resizeHandler);
+    window.addEventListener('cube:language-changed', this.languageHandler);
 
     this.unregisterFill = this.ai.registerFillTarget((values) => {
       if (this.detailVisible) return false;
@@ -479,6 +933,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
       const count = mergeAiFillValues(this.formData, values);
       if (count) {
         this.formData = { ...this.formData };
+        this.dirty = true;
         this.syncAiContext();
       }
       return count > 0;
@@ -488,9 +943,11 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   ngOnDestroy() {
     this.routeSub?.unsubscribe();
     window.removeEventListener('resize', this.resizeHandler);
+    window.removeEventListener('cube:language-changed', this.languageHandler);
     this.unregisterFill?.();
     this.disposeCharts();
     this.ai.resetPageContext();
+    this.dirty = false;
   }
 
   ngAfterViewChecked() {
@@ -500,15 +957,51 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     }
   }
 
-  /** 页面元数据加载失败：区分无权限与不存在，跳转错误页而不是白屏 */
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent) {
+    if (this.formVisible && this.dirty) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  }
+
+  /** 页面元数据加载失败：401/403 与真正不存在的路由跳错误页，接口型控制器显示降级说明 */
   private async handleLoadError(error: unknown) {
-    const status = Number(
-      (error as { status?: number; response?: { status?: number } })?.status
-      ?? (error as { response?: { status?: number } })?.response?.status
-      ?? 0,
-    );
-    const target = status === 403 || status === 401 ? status : 404;
-    await this.router.navigate(['/error', target]);
+    const resolved = resolveError(error);
+    if (resolved.kind === 'unauthorized' || resolved.kind === 'forbidden') {
+      await this.router.navigate(['/error', resolved.status || (resolved.kind === 'forbidden' ? 403 : 401)]);
+      return;
+    }
+    if (resolved.kind === 'not-found' && !this.menuHasPath(this.typePath)) {
+      await this.router.navigate(['/error', 404]);
+      return;
+    }
+    this.degrade = {
+      path: this.typePath,
+      reason: resolved.message || '该菜单没有可用的页面元数据（可能是接口型控制器或不支持 Web 视图）。',
+    };
+  }
+
+  /** 当前路径是否来自菜单（区分“接口型控制器”和“不存在的路由”） */
+  private menuHasPath(path: string): boolean {
+    const target = (path ?? '').toLowerCase().replace(/\/+$/, '');
+    if (!target) return false;
+    const walk = (items: { url?: string; children?: unknown[] }[]): boolean => {
+      for (const item of items ?? []) {
+        const url = (item.url ?? '').toLowerCase().replace(/\/+$/, '');
+        if (url && target.endsWith(url)) return true;
+        if (Array.isArray(item.children) && walk(item.children as { url?: string; children?: unknown[] }[])) return true;
+      }
+      return false;
+    };
+    return walk(this.userService.menus() as unknown as { url?: string; children?: unknown[] }[]);
+  }
+
+  reloadPage() {
+    this.degrade = null;
+    this.loadFields()
+      .then(() => this.loadData())
+      .catch((error) => void this.handleLoadError(error));
   }
 
   // ── 权限 ──
@@ -518,29 +1011,68 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     this.canAdd = !readOnly && String(Auth.ADD) in perms && this.setting.enableAdd !== false;
     this.canEdit = !readOnly && String(Auth.EDIT) in perms;
     this.canDelete = !readOnly && String(Auth.DELETE) in perms;
-    this.canExport = String(Auth.EXPORT) in perms;
-    this.canImport = String(Auth.IMPORT) in perms;
-    // 开发操作仅系统管理员在开发模式下可用
+    // 菜单权限只下发 1/2/4/8（查看/添加/修改/删除），导出(16)/导入(32) 通常不下发：
+    // 未下发时按"可查看"放行，是否真能导出/导入由后端 EntityAuthorize 判定，否则按钮永远不出现（C-05/C-06/C-07）
+    this.canExport = this.actionAllowed(perms, Auth.EXPORT, 1);
+    this.canImport = this.actionAllowed(perms, Auth.IMPORT, 1);
     this.canDevelop = this.setting.develop === true && this.setting.isSystem === true && !readOnly;
+  }
+
+  /**
+   * 判断权限表中是否命中任一动作位
+   * @param perms 菜单权限表（动作位 → 描述）
+   * @param codes 候选动作位
+   * @returns 命中任一动作位返回 true
+   */
+  private actionAllowed(perms: Record<string, string>, ...codes: number[]): boolean {
+    const keys = Object.keys(perms ?? {});
+    if (!keys.length) return false;
+    return codes.some((code) => keys.includes(String(code)));
   }
 
   // ── 元数据与列设置 ──
   async loadFields() {
-    // 权限位来自菜单树；页面可能在菜单加载完成前初始化，这里补齐一次
     if (!this.userService.menus().length) {
       await this.userService.fetchMenus().catch(() => undefined);
     }
     const res = await this.api.page.getPage(this.typePath);
-    const meta = res.data;
-    this.setting = (meta?.setting ?? {}) as PageSetting;
-    this.entity = meta?.entity ?? {};
-    this.allListFields = meta?.list ?? [];
-    this.searchFields = meta?.search ?? [];
-    this.addFields = meta?.addForm ?? [];
-    this.editFields = meta?.editForm ?? [];
-    this.detailFields = meta?.detail ?? [];
-    // 单对象配置页（ConfigController）：无列表字段，只有编辑表单
+    const meta = res.data as unknown;
+
+    if (!meta || typeof meta === 'string') {
+      this.degrade = { path: this.typePath, reason: '接口未返回页面元数据，无法渲染列表或表单。' };
+      return;
+    }
+
+    const data = meta as {
+      setting?: PageSetting;
+      entity?: EntityMeta;
+      list?: DataField[];
+      search?: DataField[];
+      addForm?: DataField[];
+      editForm?: DataField[];
+      detail?: DataField[];
+      toolbar?: ToolbarItem[];
+      ui?: Record<string, unknown>;
+    };
+
+    const preset: PagePreset | null = getPagePreset(this.typePath);
+    this.setting = { ...(data.setting ?? {}), ...(preset?.setting ?? {}) } as PageSetting;
+    this.entity = data.entity ?? {};
+    this.allListFields = applyFieldPreset(data.list ?? [], preset?.list);
+    this.searchFields = this.applySearchPreset(data.search ?? [], preset);
+    this.addFields = applyFieldPreset(data.addForm ?? [], preset?.form);
+    this.editFields = applyFieldPreset(data.editForm ?? [], preset?.form);
+    this.detailFields = applyFieldPreset(data.detail ?? [], preset?.form);
+    this.toolbarItems = data.toolbar ?? [];
+    this.customToolbar = this.toolbarItems.filter((item) => !(item.include ?? []).includes('keys'));
+    this.customBatch = this.toolbarItems.filter((item) => (item.include ?? []).includes('keys'));
+    this.rowClassField = String(data.ui?.['rowClassField'] ?? '');
+    if (data.ui?.['searchCollapseAt']) this.searchCollapseAt = Number(data.ui['searchCollapseAt']) || 6;
     this.configMode = !this.allListFields.length && this.editFields.length > 0;
+    if (!this.allListFields.length && !this.editFields.length && !this.addFields.length) {
+      this.degrade = { path: this.typePath, reason: '该菜单没有可用的列表或表单字段（可能是接口型控制器）。' };
+      return;
+    }
     this.updatePermissions();
 
     this.columnPrefs = await this.prefs.loadColumns(this.typePath);
@@ -553,11 +1085,26 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     this.treeField = this.setting && (this.setting as { tree?: boolean }).tree
       ? detectTreeField(this.allListFields, pk)
       : undefined;
-    // 树形表格需要一次加载全部层级，翻页由展开代替
     if (this.treeField) this.pageSize = 10000;
     this.softDeleteField = this.allListFields.find((field) =>
       ['deleted', 'isdeleted'].includes((field.name ?? '').toLowerCase()),
     )?.name;
+
+    if (this.configMode) {
+      this.formGroups = this.groupFields(this.editFields);
+    }
+  }
+
+  /** preset.search 支持 remove/append */
+  private applySearchPreset(fields: DataField[], preset: PagePreset | null): DataField[] {
+    let result = fields;
+    const spec = preset?.search;
+    if (spec?.remove?.length) {
+      const remove = new Set(spec.remove.map((name) => name.toLowerCase()));
+      result = result.filter((field) => !remove.has(field.name.toLowerCase()));
+    }
+    if (spec?.append?.length) result = [...result, ...spec.append];
+    return result;
   }
 
   private applyColumns() {
@@ -570,33 +1117,71 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     await this.prefs.saveColumns(this.typePath, prefs);
   }
 
+  private groupFields(fields: DataField[]): FieldGroup[] {
+    if (!fields.some((field) => !!field.category)) return [{ title: '基本信息', fields }];
+    const groups: FieldGroup[] = [];
+    for (const field of fields) {
+      const title = field.category || '其它';
+      let group = groups.find((item) => item.title === title);
+      if (!group) groups.push(group = { title, fields: [] });
+      group.fields.push(field);
+    }
+    return groups;
+  }
+
+  isWideField(field: DataField): boolean {
+    const typeName = (field.typeName ?? '').toLowerCase();
+    const itemType = (field.itemType ?? '').toLowerCase();
+    if (/html|markdown|json|richtext|rtext|textarea|code/.test(itemType)) return true;
+    return typeName === 'string' && ((field.length ?? 0) > 200 || (field.length ?? 0) < 0);
+  }
+
+  isRequired(field: DataField): boolean {
+    if (field.required) return true;
+    if (field.requiredWhen) {
+      try {
+        return field.requiredWhen(this.formData);
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
   // ── 数据 ──
   async loadData() {
-    if (!this.typePath) return;
+    if (!this.typePath || this.degrade) return;
     if (this.configMode) {
       await this.loadConfig();
       return;
     }
     this.loading = true;
+    this.loadError = '';
     try {
-      const params = buildSearchParams(this.searchFields, this.searchForm);
+      const params = this.searchParams();
       const res = await this.api.page.getList(this.typePath, {
         pageIndex: this.pageIndex - 1,
         pageSize: this.pageSize,
         ...params,
       });
       this.tableData = res.data || [];
-      this.statData = (res as any).stat ?? null;
+      this.statData = (res as unknown as { stat?: Record<string, any> }).stat ?? null;
       if (res.page) this.total = res.page.totalCount || 0;
       this.buildDisplayData();
       this.checkedIds.clear();
       this.allChecked = false;
       this.syncAiContext();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '数据加载失败');
+      const resolved = resolveError(error);
+      this.loadError = resolved.message || '数据加载失败';
+      this.message.error(this.loadError);
     } finally {
       this.loading = false;
     }
+  }
+
+  private searchParams(): Record<string, unknown> {
+    return buildSearchParams(this.searchFields, this.searchForm);
   }
 
   private buildDisplayData() {
@@ -623,7 +1208,6 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
       }
     };
 
-    // 首次加载默认展开全部父节点
     if (!this.expandedKeys.size) {
       const collect = (nodes: Record<string, any>[]) => {
         for (const node of nodes) {
@@ -642,8 +1226,6 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     this.treeKeys = allKeys;
   }
 
-  treeKeys = new Set<any>();
-
   toggleExpand(row: Record<string, any>, event: Event) {
     event.stopPropagation();
     const key = this.rowId(row);
@@ -661,18 +1243,40 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
       const body = res.data as { code?: number; data?: Record<string, unknown> } | Record<string, unknown>;
       const data = (body as { data?: Record<string, unknown> })?.data ?? body;
       this.formData = (data ?? {}) as Record<string, any>;
+      this.dirty = false;
       this.syncAiContext();
     } catch (error) {
-      this.formError = error instanceof Error ? error.message : '配置加载失败';
+      this.formError = resolveError(error).message || '配置加载失败';
     } finally {
       this.loading = false;
     }
   }
 
+  private validateForm(fields: DataField[]): { name: string; message: string }[] {
+    const invalid: { name: string; message: string }[] = [...validateRequiredFields(fields, this.formData)];
+    for (const field of fields) {
+      if (!field.requiredWhen) continue;
+      let required = false;
+      try {
+        required = field.requiredWhen(this.formData);
+      } catch {
+        required = false;
+      }
+      if (!required) continue;
+      const key = resolveModelKey(field, this.formData);
+      if (!isBlankValue(getFieldValue(this.formData, key))) continue;
+      if (invalid.some((item) => item.name === field.name)) continue;
+      invalid.push({ name: field.name, message: `${field.displayName || field.name} 不能为空` });
+    }
+    return invalid;
+  }
+
   /** 配置页：保存单对象配置 */
   async handleConfigSave() {
-    const invalid = validateRequiredFields(this.editFields, this.formData);
+    const invalid = this.validateForm(this.editFields);
+    this.fieldErrors = {};
     if (invalid.length) {
+      for (const item of invalid) this.fieldErrors[item.name] = item.message;
       this.formError = invalid.map((item) => item.message).join('；');
       return;
     }
@@ -686,9 +1290,12 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
         return;
       }
       this.message.success('保存成功');
+      this.dirty = false;
       await this.loadConfig();
     } catch (error) {
-      this.formError = error instanceof Error ? error.message : '保存失败';
+      const resolved = resolveError(error);
+      this.applyFieldErrors(resolved.fieldErrors);
+      this.formError = resolved.message || '保存失败';
     } finally {
       this.submitLoading = false;
     }
@@ -716,10 +1323,14 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     void this.loadData();
   }
 
+  onSearchValueChange(field: DataField, value: unknown) {
+    this.searchForm[field.name] = value;
+  }
+
   // ── 选择 ──
   onAllChecked(checked: boolean) {
     if (checked) {
-      for (const row of this.tableData) this.checkedIds.add(this.rowId(row));
+      for (const row of this.displayData) this.checkedIds.add(this.rowId(row));
     } else {
       this.checkedIds.clear();
     }
@@ -730,15 +1341,19 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     if (checked) this.checkedIds.add(id);
     else this.checkedIds.delete(id);
     this.checkedIds = new Set(this.checkedIds);
-    this.allChecked = this.tableData.length > 0 && this.tableData.every((row) => this.checkedIds.has(this.rowId(row)));
+    this.allChecked = this.displayData.length > 0 && this.displayData.every((row) => this.checkedIds.has(this.rowId(row)));
+  }
+
+  clearSelection() {
+    this.checkedIds.clear();
+    this.checkedIds = new Set(this.checkedIds);
+    this.allChecked = false;
   }
 
   // ── 单元格 ──
   rowId(row: Record<string, any>): any {
     return rowKeyOf(row, this.entity.primaryKey || 'Id');
   }
-
-  rowKeyOf = rowKeyOf;
 
   cellValue(row: Record<string, any>, field: DataField): any {
     return getFieldValue(row, field.name);
@@ -754,18 +1369,34 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     return formatFieldValue(field, value);
   }
 
-  fieldUrl(field: DataField, row: Record<string, any>): string {
-    return field.url ? resolveUrl(field.url, row) : '#';
+  statText(field: DataField): string {
+    return this.statData ? cellText(field, this.cellValue(this.statData, field)) : '';
   }
 
-  onFieldLink(field: DataField, row: Record<string, any>, event: MouseEvent) {
+  rowClass(row: Record<string, any>): string {
+    return rowClassOf(row, this.rowClassField) || '';
+  }
+
+  cellCss(field: DataField, row: Record<string, any>): string {
+    return cellClass(field, row);
+  }
+
+  onFieldLink(field: DataField, row: Record<string, any>, event: Event) {
     if (!field.dataAction || field.dataAction !== 'action' || !field.url) return;
     event.preventDefault();
-    const url = resolveUrl(field.url, row);
+    const url = this.resolveFieldUrl(field, row);
     this.api.api.client.get(url).then(() => {
       this.message.success('操作成功');
       void this.loadData();
-    }).catch((error) => this.message.error(error instanceof Error ? error.message : '操作失败'));
+    }).catch((error) => this.message.error(resolveError(error).message || '操作失败'));
+  }
+
+  private resolveFieldUrl(field: DataField, row: Record<string, any>): string {
+    const raw = field.url ?? '';
+    return raw.replace(/\{([^}]+)\}/g, (match, name: string) => {
+      const key = Object.keys(row).find((k) => k.toLowerCase() === name.toLowerCase());
+      return key ? encodeURIComponent(String(row[key] ?? '')) : match;
+    });
   }
 
   private replacePlaceholders(text: string, row: Record<string, any>): string {
@@ -789,7 +1420,13 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   }
 
   onFormValueChange(field: DataField, value: any) {
-    this.formData[this.formKeyOf(field, this.formData)] = value;
+    this.formData[this.formKeyOf(field, this.formData)] = coerceFieldValue(field, value);
+    this.dirty = true;
+    if (this.fieldErrors[field.name]) {
+      const next = { ...this.fieldErrors };
+      delete next[field.name];
+      this.fieldErrors = next;
+    }
   }
 
   // ── 搜索字段 ──
@@ -825,6 +1462,9 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     this.isEdit = false;
     this.formData = {};
     this.formError = '';
+    this.fieldErrors = {};
+    this.dirty = false;
+    this.formGroups = this.groupFields(this.addFields);
     this.formVisible = true;
     this.syncAiContext();
   }
@@ -833,12 +1473,27 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     this.isEdit = true;
     this.formData = { ...row };
     this.formError = '';
+    this.fieldErrors = {};
+    this.dirty = false;
+    this.formGroups = this.groupFields(this.editFields);
     this.formVisible = true;
     this.syncAiContext();
   }
 
   closeForm() {
+    if (this.dirty) {
+      this.unsavedVisible = true;
+      return;
+    }
     this.formVisible = false;
+    this.syncAiContext();
+  }
+
+  discardAndClose() {
+    this.unsavedVisible = false;
+    this.formVisible = false;
+    this.dirty = false;
+    this.fieldErrors = {};
     this.syncAiContext();
   }
 
@@ -853,6 +1508,31 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     this.syncAiContext();
   }
 
+  detailText(field: DataField): string {
+    return cellText(field, this.cellValue(this.detailData, field));
+  }
+
+  detailKind(field: DataField): string {
+    const itemType = (field.itemType ?? '').toLowerCase();
+    if (itemType.includes('markdown')) return 'markdown';
+    if (itemType.includes('html')) return 'html';
+    if (itemType.includes('image')) return 'image';
+    return 'text';
+  }
+
+  detailHtml(field: DataField): string {
+    const raw = String(this.cellValue(this.detailData, field) ?? '');
+    const html = this.detailKind(field) === 'markdown' ? renderMarkdown(raw) : raw;
+    return sanitizeHtml(html);
+  }
+
+  detailImage(field: DataField): string {
+    const value = String(this.cellValue(this.detailData, field) ?? '');
+    if (!value) return '';
+    if (/^(data:|https?:|\/)/i.test(value)) return value;
+    return `/Cube/Image?id=${encodeURIComponent(value)}`;
+  }
+
   onRowDblclick(row: Record<string, any>) {
     if (this.setting.enableTableDoubleClick === false) return;
     if (this.canEdit) this.handleEdit(row);
@@ -860,8 +1540,10 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   }
 
   async handleFormSubmit() {
-    const invalid = validateRequiredFields(this.formFields, this.formData);
+    const invalid = this.validateForm(this.formFields);
+    this.fieldErrors = {};
     if (invalid.length) {
+      for (const item of invalid) this.fieldErrors[item.name] = item.message;
       this.formError = invalid.map((item) => item.message).join('；');
       return;
     }
@@ -872,13 +1554,26 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
       else await this.api.page.add(this.typePath, this.formData);
       this.message.success(this.isEdit ? '编辑成功' : '新增成功');
       this.formVisible = false;
+      this.dirty = false;
       this.syncAiContext();
       await this.loadData();
     } catch (error) {
-      this.formError = error instanceof Error ? error.message : '操作失败';
+      const resolved = resolveError(error);
+      this.applyFieldErrors(resolved.fieldErrors);
+      this.formError = resolved.message || '操作失败';
     } finally {
       this.submitLoading = false;
     }
+  }
+
+  private applyFieldErrors(errors: { field: string; message: string }[]) {
+    if (!errors.length) return;
+    const next: Record<string, string> = {};
+    for (const item of errors) {
+      const hit = this.formFields.find((field) => field.name.toLowerCase() === (item.field ?? '').toLowerCase());
+      next[hit?.name ?? item.field] = item.message;
+    }
+    this.fieldErrors = next;
   }
 
   async handleDelete(row: Record<string, any>) {
@@ -887,7 +1582,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
       this.message.success('删除成功');
       await this.loadData();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除失败');
+      this.message.error(resolveError(error).message || '删除失败');
     }
   }
 
@@ -897,7 +1592,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
       this.message.success('恢复成功');
       await this.loadData();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '恢复失败');
+      this.message.error(resolveError(error).message || '恢复失败');
     }
   }
 
@@ -908,7 +1603,26 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
       this.message.success('批量删除成功');
       await this.loadData();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '批量删除失败');
+      this.message.error(resolveError(error).message || '批量删除失败');
+    }
+  }
+
+  /** 批量启用/停用：POST {type}/enableSelect|disableSelect，主键放 keys */
+  async handleBatchEnable(enable: boolean) {
+    if (!this.checkedIds.size) return;
+    const keys = Array.from(this.checkedIds).join(',');
+    try {
+      const res = await this.api.api.client.post<{ message?: string }>(
+        `${this.typePath}/${enable ? 'enableSelect' : 'disableSelect'}`,
+        {},
+        { params: { keys } },
+      );
+      this.message.success(res.data?.message || (enable ? '批量启用成功' : '批量停用成功'));
+      this.checkedIds.clear();
+      this.allChecked = false;
+      await this.loadData();
+    } catch (error) {
+      this.message.error(resolveError(error).message || '操作失败');
     }
   }
 
@@ -918,9 +1632,130 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     return value === true || value === 1 || value === '1' || value === 'True' || value === 'true';
   }
 
+  /** 角色列表 → 权限树入口 */
+  openPermission(row: Record<string, any>) {
+    const id = this.rowId(row);
+    if (id !== undefined && id !== null) void this.router.navigate(['/admin/role', id, 'permission']);
+  }
+
+  /** 用户列表 → 角色分配入口 */
+  openUserRoles(row: Record<string, any>) {
+    const id = this.rowId(row);
+    if (id !== undefined && id !== null) void this.router.navigate(['/admin/user', id, 'roles']);
+  }
+
+  // ── 删除全部 ──
+  openDeleteAll() {
+    const params = this.searchParams();
+    const keys = Object.keys(params);
+    if (!keys.length) {
+      this.message.warning('请先设置查询条件，删除全部必须有条件');
+      return;
+    }
+    this.deleteAllConditionText = keys.map((key) => `${key}=${String(params[key])}`).join('，');
+    this.deleteAllMessage = '将删除当前查询条件下的全部数据，且不可恢复。确认继续？';
+    this.deleteAllVisible = true;
+  }
+
+  async confirmDeleteAll() {
+    const params = this.searchParams();
+    this.deletingAll = true;
+    try {
+      await this.api.page.deleteAll(this.typePath, params);
+      this.message.success('已删除匹配的数据');
+      this.deleteAllVisible = false;
+      await this.loadData();
+    } catch (error) {
+      this.message.error(resolveError(error).message || '删除失败');
+    } finally {
+      this.deletingAll = false;
+    }
+  }
+
+  // ── 自定义工具栏 ──
+  runToolbar(item: ToolbarItem) {
+    if (item.requiresSelection && !this.checkedIds.size) {
+      this.message.warning('请先选择数据');
+      return;
+    }
+    if (item.confirm && !window.confirm(item.confirm)) return;
+    if (item.kind === 'link') {
+      const params = this.searchParams();
+      const query = item.appendQuery ? new URLSearchParams(params as Record<string, string>).toString() : '';
+      const url = (item.url ?? '') + (query ? (item.url?.includes('?') ? '&' : '?') + query : '');
+      if (!url) return;
+      if (item.target === '_blank' || /^(https?:)?\/\//i.test(url)) window.open(url, '_blank', 'noopener');
+      else void this.router.navigateByUrl(url);
+      return;
+    }
+    if (item.kind === 'upload') {
+      const input = document.createElement('input');
+      input.type = 'file';
+      if (item.accept) input.accept = item.accept;
+      input.onchange = () => {
+        const file = input.files?.[0];
+        if (file) void this.uploadToolbar(item, file);
+      };
+      input.click();
+      return;
+    }
+    void this.requestToolbar(item);
+  }
+
+  private toolbarParams(item: ToolbarItem): Record<string, unknown> {
+    const params: Record<string, unknown> = {};
+    for (const key of item.include ?? []) {
+      if (key === 'keys') params['keys'] = Array.from(this.checkedIds).join(',');
+      else {
+        const value = this.searchForm[key];
+        if (value !== undefined && value !== null && value !== '') params[key] = value;
+      }
+    }
+    return params;
+  }
+
+  private async requestToolbar(item: ToolbarItem) {
+    const action = item.action || item.name;
+    const url = `${this.typePath}/${action}`;
+    const method = (item.method ?? 'GET').toUpperCase();
+    try {
+      if (method === 'POST') await this.api.api.client.post(url, this.toolbarParams(item));
+      else await this.api.api.client.get(url, { params: this.toolbarParams(item) });
+      this.message.success('操作成功');
+      await this.loadData();
+    } catch (error) {
+      this.message.error(resolveError(error).message || '操作失败');
+    }
+  }
+
+  private async uploadToolbar(item: ToolbarItem, file: File) {
+    const action = item.action || item.name;
+    const url = `${this.typePath}/${action}`;
+    const form = new FormData();
+    form.append('file', file);
+    try {
+      await this.api.api.client.post(url, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        params: this.toolbarParams(item),
+      });
+      this.message.success('上传成功');
+      await this.loadData();
+    } catch (error) {
+      this.message.error(resolveError(error).message || '上传失败');
+    }
+  }
+
   // ── 导入导出 ──
   handleExport(format: string) {
-    window.open(this.api.page.getExportUrl(this.typePath, format), '_blank');
+    const params = this.searchParams();
+    // 共享包 buildExportUrl 只拼 {type}/export，实体导出端点在 /api 前缀下；
+    // 同时折叠 //Admin/User 这类协议相对地址，避免被解析成主机名
+    const base = this.api.api.client.defaults?.baseURL ?? '';
+    let url = resolveRequestUrl(base, `${this.typePath}/export`).replace(/^\/\//, '/');
+    const query = new URLSearchParams(params as Record<string, string>).toString();
+    if (query) url += `?format=${encodeURIComponent(format)}&${query}`;
+    else url += `?format=${encodeURIComponent(format)}`;
+    window.open(url, '_blank');
   }
 
   async onImportFile(event: Event) {
@@ -928,20 +1763,46 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
+    const ext = (file.name.slice(file.name.lastIndexOf('.')) || '').toLowerCase();
+    if (!IMPORT_ACCEPT.includes(ext)) {
+      this.message.error(`不支持的文件类型：${ext || '未知'}，支持 ${this.importAcceptText}`);
+      return;
+    }
     this.importing = true;
     try {
       const res = await this.api.page.importFile(this.typePath, file);
-      if (res.code === 0) {
-        this.message.success('导入成功');
+      const result = normalizeImportResult(res);
+      this.importResult = result;
+      this.importResultVisible = true;
+      if (!result.failedAll && !result.failed && !result.invalid) {
+        this.message.success(`导入成功 ${result.success} 行`);
         await this.loadData();
       } else {
-        this.message.error(res.message || '导入失败');
+        this.message.warning(`导入完成：成功 ${result.success} 行，无效 ${result.invalid} 行，失败 ${result.failed} 行`);
+        if (result.success) await this.loadData();
       }
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '导入失败');
+      const response = (error as { response?: unknown })?.response;
+      this.importResult = normalizeImportResult(response ?? { code: 1, message: resolveError(error).message });
+      this.importResultVisible = true;
+      if (this.importResult.success) await this.loadData();
+      this.message.error(resolveError(error).message || '导入失败');
     } finally {
       this.importing = false;
     }
+  }
+
+  /** 下载失败行 CSV（行号,来源,原因；前端 Blob 生成） */
+  downloadImportErrors() {
+    const errors = this.importResult?.errors ?? [];
+    if (!errors.length) return;
+    const blob = new Blob(['\uFEFF' + toImportErrorCsv(errors)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'import-errors.csv';
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   // ── 开发操作 ──
@@ -952,9 +1813,9 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
       : `确认执行「${label}」？`);
     if (!confirmed) return;
     this.api.api.client.get(`${this.typePath}/Develop`, { params: { act } }).then((res) => {
-      this.message.success((res.data as any)?.message || '操作成功');
+      this.message.success((res.data as { message?: string })?.message || '操作成功');
       if (act !== 'Backup') void this.loadData();
-    }).catch((error) => this.message.error(error instanceof Error ? error.message : '操作失败'));
+    }).catch((error) => this.message.error(resolveError(error).message || '操作失败'));
   }
 
   // ── 图表 ──
@@ -996,7 +1857,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
       page: this.configMode ? 'form' : this.detailVisible ? 'detail' : this.formVisible ? 'form' : 'list',
       mode: this.configMode ? 'edit' : this.isEdit ? 'edit' : 'add',
       id: this.formVisible || this.detailVisible ? this.rowId(this.formVisible ? this.formData : this.detailData) ?? 0 : 0,
-      query: buildSearchParams(this.searchFields, this.searchForm),
+      query: this.searchParams(),
     });
   }
 

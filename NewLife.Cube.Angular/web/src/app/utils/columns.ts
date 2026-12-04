@@ -13,20 +13,29 @@ export interface ColumnPrefs {
   hidden: string[];
   /** 列顺序（字段名） */
   order: string[];
+  /** 固定列：字段名 → left/right（可选） */
+  fixed?: Record<string, 'left' | 'right'>;
 }
 
 /** 空偏好 */
 export function emptyColumnPrefs(): ColumnPrefs {
-  return { hidden: [], order: [] };
+  return { hidden: [], order: [], fixed: {} };
 }
 
 /** 归一化任意来源的偏好（服务端 JSON / localStorage） */
 export function normalizeColumnPrefs(raw: unknown): ColumnPrefs {
   if (!raw || typeof raw !== 'object') return emptyColumnPrefs();
-  const data = raw as { hidden?: unknown; order?: unknown };
+  const data = raw as { hidden?: unknown; order?: unknown; fixed?: unknown };
+  const fixed: Record<string, 'left' | 'right'> = {};
+  if (data.fixed && typeof data.fixed === 'object') {
+    for (const [key, value] of Object.entries(data.fixed as Record<string, unknown>)) {
+      if (value === 'left' || value === 'right') fixed[key] = value;
+    }
+  }
   return {
     hidden: Array.isArray(data.hidden) ? data.hidden.map(String) : [],
     order: Array.isArray(data.order) ? data.order.map(String) : [],
+    fixed,
   };
 }
 
@@ -41,15 +50,21 @@ export function applyColumnPrefs(fields: DataField[], prefs?: ColumnPrefs | null
   const hidden = new Set((prefs?.hidden ?? []).map(lower));
   const orderedNames = (prefs?.order ?? []).map(lower);
   const orderedSet = new Set(orderedNames);
+  const fixed = new Map(Object.entries(prefs?.fixed ?? {}).map(([key, value]) => [lower(key), value]));
 
-  let result: DataField[] = fields.map((field) => ({
-    ...field,
-    visible: hidden.has(lower(field.name))
-      ? false
-      : field.visible === false
-        ? orderedSet.has(lower(field.name))
-        : true,
-  }));
+  let result: DataField[] = fields.map((field) => {
+    const name = lower(field.name);
+    const fixedSide = fixed.get(name);
+    return {
+      ...field,
+      fixed: fixedSide ?? field.fixed,
+      visible: hidden.has(name)
+        ? false
+        : field.visible === false
+          ? orderedSet.has(name)
+          : true,
+    };
+  });
 
   if (orderedNames.length) {
     const byName = new Map(result.map((field) => [lower(field.name), field]));
@@ -72,9 +87,14 @@ export function applyColumnPrefs(fields: DataField[], prefs?: ColumnPrefs | null
 /** 由当前字段与勾选状态构建偏好 */
 export function buildColumnPrefs(fields: DataField[], hiddenNames: string[]): ColumnPrefs {
   const hidden = new Set(hiddenNames.map((name) => name.toLowerCase()));
+  const fixed: Record<string, 'left' | 'right'> = {};
+  for (const field of fields) {
+    if (field.fixed === 'left' || field.fixed === 'right') fixed[field.name] = field.fixed;
+  }
   return {
     hidden: fields.filter((field) => hidden.has(field.name.toLowerCase())).map((field) => field.name),
     order: fields.map((field) => field.name),
+    fixed,
   };
 }
 

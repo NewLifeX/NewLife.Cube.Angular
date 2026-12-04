@@ -13,6 +13,18 @@ export const routes: Routes = [
     path: 'forgot-password',
     loadComponent: () => import('./pages/forgot-password/forgot-password.component').then(m => m.ForgotPasswordComponent),
   },
+  // 激活与 OAuth 回跳必须是顶层路由：布局内 `**` 会把它们吞进动态页
+  {
+    path: 'activate',
+    loadComponent: () => import('./pages/activate/activate.component').then(m => m.ActivateComponent),
+    data: { title: '账号激活' },
+  },
+  {
+    path: 'oauth/register',
+    loadComponent: () =>
+      import('./pages/oauth-register/oauth-register.component').then(m => m.OAuthRegisterComponent),
+    data: { title: '第三方注册' },
+  },
   {
     path: '',
     loadComponent: () => import('./layouts/layout.component').then(m => m.LayoutComponent),
@@ -23,6 +35,11 @@ export const routes: Routes = [
         data: { title: '首页' },
       },
       {
+        path: 'notify',
+        loadComponent: () => import('./pages/notify/notify.component').then(m => m.NotifyComponent),
+        data: { title: '消息中心' },
+      },
+      {
         path: 'profile',
         loadComponent: () => import('./pages/account/profile.component').then(m => m.ProfileComponent),
         data: { title: '个人资料' },
@@ -31,6 +48,31 @@ export const routes: Routes = [
         path: 'profile/security',
         loadComponent: () => import('./pages/account/security.component').then(m => m.SecurityComponent),
         data: { title: '安全设置' },
+      },
+      {
+        path: 'admin/role/:id/permission',
+        loadComponent: () => import('./pages/admin/permission.component').then(m => m.PermissionComponent),
+        data: { title: '角色权限' },
+      },
+      {
+        path: 'admin/user/:id/roles',
+        loadComponent: () => import('./pages/admin/user-role.component').then(m => m.UserRoleComponent),
+        data: { title: '用户角色' },
+      },
+      {
+        path: 'admin/settings/:section',
+        loadComponent: () => import('./pages/admin/settings.component').then(m => m.SettingsComponent),
+        data: { title: '设置中心' },
+      },
+      {
+        path: 'admin/files',
+        loadComponent: () => import('./pages/admin/file-manager.component').then(m => m.FileManagerComponent),
+        data: { title: '文件管理' },
+      },
+      {
+        path: 'admin/tools',
+        loadComponent: () => import('./pages/admin/tools.component').then(m => m.ToolsComponent),
+        data: { title: '维护工具' },
       },
       {
         path: 'error/:status',

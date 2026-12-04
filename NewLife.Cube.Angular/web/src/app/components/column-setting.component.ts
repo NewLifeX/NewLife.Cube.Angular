@@ -1,67 +1,121 @@
-import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
+
 import { FormsModule } from '@angular/forms';
-import { NzPopoverModule } from 'ng-zorro-antd/popover';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzCheckboxModule } from 'ng-zorro-antd/checkbox';
+import { NzDrawerModule } from 'ng-zorro-antd/drawer';
+import { NzRadioModule } from 'ng-zorro-antd/radio';
 import { NzIconModule } from 'ng-zorro-antd/icon';
+import { NzTagModule } from 'ng-zorro-antd/tag';
 import type { DataField } from '@newlifex/cube';
 import { buildColumnPrefs, defaultColumnPrefs, type ColumnPrefs } from '../utils/columns';
 
-/** 列设置：显示/隐藏与顺序调整，变更立即回传 */
+interface ColumnRow {
+  field: DataField;
+  name: string;
+  title: string;
+  visible: boolean;
+  fixed: '' | 'left' | 'right';
+}
+
+/**
+ * 列设置抽屉（C-04）。
+ *
+ * 右侧抽屉容纳全部字段：勾选显隐、拖动排序（同时保留上下移按钮保证键盘可达）、
+ * 左/右固定列、恢复默认。变更立即回传，父组件负责持久化。
+ */
 @Component({
   selector: 'app-column-setting',
   standalone: true,
-  imports: [CommonModule, FormsModule, NzPopoverModule, NzButtonModule, NzCheckboxModule, NzIconModule],
+  imports: [FormsModule, NzButtonModule, NzCheckboxModule, NzDrawerModule, NzRadioModule, NzIconModule, NzTagModule],
   template: `
-    <button nz-button type="button" nz-popover nzPopoverTrigger="click" nzPopoverPlacement="bottomLeft"
-      [nzPopoverContent]="content" (nzPopoverVisibleChange)="onVisibleChange($event)">
+    <button nz-button type="button" (click)="open()">
       <span nz-icon nzType="setting"></span>列设置
     </button>
-    <ng-template #content>
-      <div class="column-setting">
-        <div class="column-header">
-          <span>显示列与顺序</span>
+    <nz-drawer
+      [nzVisible]="visible"
+      nzTitle="显示列与顺序"
+      nzPlacement="right"
+      [nzWidth]="380"
+      (nzOnClose)="visible = false"
+    >
+      <ng-container *nzDrawerContent>
+        <div class="column-toolbar">
+          <span class="muted">拖动行调整顺序</span>
           <button nz-button nzType="link" nzSize="small" (click)="reset()">恢复默认</button>
         </div>
         <div class="column-list">
-          @for (field of orderedFields; track field.name; let i = $index) {
-            <div class="column-row">
-              <label nz-checkbox [ngModel]="!hidden.has(field.name.toLowerCase())" (ngModelChange)="toggle(field.name, $event)">
-                {{ field.header || field.displayName || field.name }}
-              </label>
+          @for (row of rows; track row.name; let i = $index) {
+            <div
+              class="column-row"
+              [class.dragging]="dragIndex === i"
+              draggable="true"
+              (dragstart)="onDragStart(i)"
+              (dragover)="$event.preventDefault()"
+              (drop)="onDrop(i)"
+              (dragend)="dragIndex = -1"
+            >
+              <span nz-icon nzType="menu" class="drag-handle" aria-hidden="true"></span>
+              <label nz-checkbox [ngModel]="row.visible" (ngModelChange)="toggle(row, $event)">{{ row.title }}</label>
+              <nz-tag class="column-fixed-tag" [nzColor]="row.fixed ? 'blue' : undefined" (click)="cycleFixed(row)">
+                {{ fixedLabel(row.fixed) }}
+              </nz-tag>
               <span class="column-actions">
-                <button nz-button nzType="text" nzSize="small" [disabled]="i === 0" nz-tooltip="上移" (click)="move(i, -1)">↑</button>
-                <button nz-button nzType="text" nzSize="small" [disabled]="i === orderedFields.length - 1" nz-tooltip="下移" (click)="move(i, 1)">↓</button>
+                <button nz-button nzType="text" nzSize="small" [disabled]="i === 0" aria-label="上移" (click)="move(i, -1)">
+                  <span nz-icon nzType="up"></span>
+                </button>
+                <button nz-button nzType="text" nzSize="small" [disabled]="i === rows.length - 1" aria-label="下移" (click)="move(i, 1)">
+                  <span nz-icon nzType="down"></span>
+                </button>
               </span>
             </div>
           }
         </div>
-      </div>
-    </ng-template>
+      </ng-container>
+    </nz-drawer>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [
     `
-      .column-setting {
-        width: 280px;
-        max-height: 360px;
-        display: flex;
-        flex-direction: column;
-      }
-      .column-header {
+      .column-toolbar {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin-bottom: 6px;
+        margin-bottom: var(--sp-2);
       }
       .column-list {
-        overflow-y: auto;
+        display: grid;
+        gap: 2px;
       }
       .column-row {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        padding: 2px 0;
+        gap: var(--sp-2);
+        padding: var(--sp-1) var(--sp-2);
+        border-radius: var(--radius);
+        background: var(--bg-card);
+        border: 1px solid transparent;
+      }
+      .column-row:hover {
+        background: var(--bg-fill-2);
+      }
+      .column-row.dragging {
+        border-color: var(--brand);
+        opacity: 0.6;
+      }
+      .drag-handle {
+        color: var(--text-4);
+        cursor: grab;
+      }
+      .column-row label {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .column-fixed-tag {
+        cursor: pointer;
+        user-select: none;
       }
       .column-actions {
         display: flex;
@@ -72,18 +126,20 @@ import { buildColumnPrefs, defaultColumnPrefs, type ColumnPrefs } from '../utils
 })
 export class ColumnSettingComponent implements OnChanges {
   @Input() fields: DataField[] = [];
-  @Input() prefs: ColumnPrefs = { hidden: [], order: [] };
+  @Input() prefs: ColumnPrefs = { hidden: [], order: [], fixed: {} };
   @Output() prefsChange = new EventEmitter<ColumnPrefs>();
 
-  orderedFields: DataField[] = [];
-  hidden = new Set<string>();
+  visible = false;
+  rows: ColumnRow[] = [];
+  dragIndex = -1;
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['fields'] || changes['prefs']) this.sync();
   }
 
-  onVisibleChange(visible: boolean) {
-    if (visible) this.sync();
+  open() {
+    this.sync();
+    this.visible = true;
   }
 
   private sync() {
@@ -97,7 +153,6 @@ export class ColumnSettingComponent implements OnChanges {
     for (const field of this.fields) {
       if (!ordered.includes(field)) ordered.push(field);
     }
-    this.orderedFields = ordered;
 
     const hidden = new Set((this.prefs?.hidden ?? []).map((name) => name.toLowerCase()));
     if (!this.prefs?.order?.length) {
@@ -105,22 +160,52 @@ export class ColumnSettingComponent implements OnChanges {
         if (field.visible === false) hidden.add(field.name.toLowerCase());
       }
     }
-    this.hidden = hidden;
+    const fixed = new Map(Object.entries(this.prefs?.fixed ?? {}).map(([key, value]) => [key.toLowerCase(), value]));
+
+    this.rows = ordered.map((field) => ({
+      field,
+      name: field.name,
+      title: field.header || field.displayName || field.name,
+      visible: !hidden.has(field.name.toLowerCase()),
+      fixed: (fixed.get(field.name.toLowerCase()) ?? field.fixed ?? '') as '' | 'left' | 'right',
+    }));
   }
 
-  toggle(name: string, checked: boolean) {
-    if (checked) this.hidden.delete(name.toLowerCase());
-    else this.hidden.add(name.toLowerCase());
+  toggle(row: ColumnRow, checked: boolean) {
+    row.visible = checked;
+    this.emit();
+  }
+
+  fixedLabel(fixed: '' | 'left' | 'right'): string {
+    return fixed === 'left' ? '左固定' : fixed === 'right' ? '右固定' : '不固定';
+  }
+
+  cycleFixed(row: ColumnRow) {
+    row.fixed = row.fixed === '' ? 'left' : row.fixed === 'left' ? 'right' : '';
     this.emit();
   }
 
   move(index: number, delta: number) {
     const target = index + delta;
-    if (target < 0 || target >= this.orderedFields.length) return;
-    const next = [...this.orderedFields];
+    if (target < 0 || target >= this.rows.length) return;
+    const next = [...this.rows];
     const [item] = next.splice(index, 1);
     next.splice(target, 0, item);
-    this.orderedFields = next;
+    this.rows = next;
+    this.emit();
+  }
+
+  onDragStart(index: number) {
+    this.dragIndex = index;
+  }
+
+  onDrop(index: number) {
+    if (this.dragIndex < 0 || this.dragIndex === index) return;
+    const next = [...this.rows];
+    const [item] = next.splice(this.dragIndex, 1);
+    next.splice(index, 0, item);
+    this.rows = next;
+    this.dragIndex = -1;
     this.emit();
   }
 
@@ -132,7 +217,13 @@ export class ColumnSettingComponent implements OnChanges {
   }
 
   private emit() {
-    const prefs = buildColumnPrefs(this.orderedFields, Array.from(this.hidden));
+    const hidden = this.rows.filter((row) => !row.visible).map((row) => row.name);
+    const prefs = buildColumnPrefs(this.rows.map((row) => row.field), hidden);
+    prefs.order = this.rows.map((row) => row.name);
+    prefs.fixed = {};
+    for (const row of this.rows) {
+      if (row.fixed) prefs.fixed[row.name] = row.fixed;
+    }
     this.prefs = prefs;
     this.prefsChange.emit(prefs);
   }

@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { mergeAiFillValues } from '../utils/ai';
+import { ApiService } from './api.service';
 
 /** AI 页面上下文：由列表页写入，AI 助手发送对话时读取 */
 export interface AiPageContext {
@@ -18,6 +19,9 @@ export class AiService {
   readonly pageContext: AiPageContext = { page: 'list', mode: 'add', id: 0, query: {} };
 
   private targets: AiFillTarget[] = [];
+  private diagnoseController: AbortController | null = null;
+
+  constructor(private api: ApiService) {}
 
   /** 更新页面上下文 */
   setPageContext(patch: Partial<AiPageContext>): void {
@@ -52,5 +56,87 @@ export class AiService {
   /** 直接合并到模型（无表单接收时的兜底） */
   mergeInto(model: Record<string, unknown>, values: Record<string, unknown>): number {
     return mergeAiFillValues(model, values);
+  }
+
+  /**
+   * AI 系统诊断（SSE）。管理员在开发模式工作台触发，逐段回传 Markdown。
+   *
+   * 端点 `/api/Admin/Index/AiDiagnose` 返回 `data: {"type":"meta|text|done","content":...}`。
+   * 令牌仍走 Authorization 头（与普通请求一致），不使用 URL 传令牌。
+   */
+  async diagnose(
+    handlers: {
+      onMeta?: (meta: { model?: string; thinking?: boolean }) => void;
+      onText: (chunk: string) => void;
+      onDone?: () => void;
+      onError?: (message: string) => void;
+    },
+  ): Promise<void> {
+    this.diagnoseController?.abort();
+    const controller = new AbortController();
+    this.diagnoseController = controller;
+    const token = this.api.api.tokenManager.getToken();
+    const headers: Record<string, string> = { Accept: 'text/event-stream' };
+    if (token) headers['Authorization'] = token;
+
+    try {
+      const response = await fetch('/api/Admin/Index/AiDiagnose', {
+        method: 'GET',
+        headers,
+        credentials: 'same-origin',
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        handlers.onError?.(response.status === 403 ? '无权限或 AI 未启用' : `诊断失败（HTTP ${response.status}）`);
+        return;
+      }
+      const contentType = response.headers.get('content-type') ?? '';
+      if (contentType.includes('json')) {
+        const body = (await response.json().catch(() => null)) as { code?: number; message?: string } | null;
+        handlers.onError?.(body?.message || 'AI 未启用或诊断失败');
+        return;
+      }
+      const reader = response.body?.getReader();
+      if (!reader) {
+        handlers.onError?.('浏览器不支持流式响应');
+        return;
+      }
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split(/\r?\n\r?\n/);
+        buffer = parts.pop() ?? '';
+        for (const block of parts) {
+          for (const line of block.split(/\r?\n/)) {
+            if (!line.startsWith('data:')) continue;
+            const payload = line.slice(5).trim();
+            if (!payload) continue;
+            try {
+              const event = JSON.parse(payload) as { type?: string; content?: string; model?: string; thinking?: boolean };
+              if (event.type === 'meta') handlers.onMeta?.({ model: event.model, thinking: event.thinking });
+              else if (event.type === 'text' && event.content) handlers.onText(event.content);
+              else if (event.type === 'done') handlers.onDone?.();
+            } catch {
+              handlers.onText(payload);
+            }
+          }
+        }
+      }
+      handlers.onDone?.();
+    } catch (error) {
+      if ((error as { name?: string })?.name === 'AbortError') return;
+      handlers.onError?.(error instanceof Error ? error.message : '诊断失败');
+    } finally {
+      if (this.diagnoseController === controller) this.diagnoseController = null;
+    }
+  }
+
+  /** 停止诊断 */
+  abortDiagnose(): void {
+    this.diagnoseController?.abort();
+    this.diagnoseController = null;
   }
 }

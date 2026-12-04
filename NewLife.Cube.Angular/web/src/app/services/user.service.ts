@@ -1,4 +1,4 @@
-import { clearPageMetaCache, getMenuPermission as resolveMenuPermission } from '@newlifex/cube';
+import { clearPageMetaCache, findMenu, getMenuPermission as resolveMenuPermission, parsePermissionString } from '@newlifex/cube';
 import { Injectable, signal, computed } from '@angular/core';
 import type { LoginResult, MenuItem, PasswordLoginOptions, UserInfo } from '@newlifex/cube';
 import { ApiService } from './api.service';
@@ -85,6 +85,19 @@ export class UserService {
 
   /** 获取指定路径的菜单权限 */
   getMenuPermission(path: string): Record<string, string> {
-    return resolveMenuPermission(this._menus(), path);
+    const menu = findMenu(this._menus(), path);
+    const perms = resolveMenuPermission(this._menus(), path);
+    const info = this._user();
+    // 菜单树的 permissions 是“该菜单支持的动作清单”，不代表当前角色的授权位；
+    // 用户权限串（menuId#flags）才是真实授权，0/-1 表示未限制，正数按位裁剪
+    if (!menu || !info?.permission) return perms;
+    const flags = parsePermissionString(info.permission).get(menu.id);
+    if (flags === undefined || flags <= 0) return perms;
+    const granted: Record<string, string> = {};
+    for (const [bit, label] of Object.entries(perms)) {
+      const value = Number(bit);
+      if (Number.isInteger(value) && value > 0 && (flags & value) === value) granted[bit] = label;
+    }
+    return granted;
   }
 }

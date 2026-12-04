@@ -1,6 +1,11 @@
 {
+  "/api": { "target": "http://localhost:5000", "secure": false, "changeOrigin": true },
   "/Admin": { "target": "http://localhost:5000", "secure": false, "changeOrigin": true },
   "/Cube": { "target": "http://localhost:5000", "secure": false, "changeOrigin": true },
-  "/Sso": { "target": "http://localhost:5000", "secure": false, "changeOrigin": true },
-  "/api": { "target": "http://localhost:5000", "secure": false, "changeOrigin": true }
+  "/Auth": { "target": "http://localhost:5000", "secure": false, "changeOrigin": true },
+  "/Mfa": { "target": "http://localhost:5000", "secure": false, "changeOrigin": true },
+  "/Notify": { "target": "http://localhost:5000", "secure": false, "changeOrigin": true },
+  "/Ai": { "target": "http://localhost:5000", "secure": false, "changeOrigin": true },
+  "/OAuth": { "target": "http://localhost:5000", "secure": false, "changeOrigin": true },
+  "/Sso": { "target": "http://localhost:5000", "secure": false, "changeOrigin": true }
 }

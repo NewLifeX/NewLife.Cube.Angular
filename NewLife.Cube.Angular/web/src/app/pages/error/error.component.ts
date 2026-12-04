@@ -1,72 +1,129 @@
-import { Component, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit } from '@angular/core';
+
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
+import { NzResultModule } from 'ng-zorro-antd/result';
+import { AppService } from '../../services/app.service';
 
-/** 错误页：403 无权限 / 404 页面不存在 */
+/**
+ * 状态页（B-08 / J-03）。
+ *
+ * 403 无权限、404 未找到、401 登录过期、429 限流（带倒计时）、500 服务端错误、
+ * 离线与维护中；全部文案走词表。
+ */
 @Component({
   selector: 'app-error-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, NzButtonModule],
+  imports: [RouterLink, NzButtonModule, NzResultModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="error-page">
-      <div class="code">{{ status }}</div>
-      <h2>{{ title }}</h2>
-      <p>{{ message }}</p>
-      <div class="actions">
-        <a nz-button routerLink="/home">返回首页</a>
-        <button nz-button nzType="primary" (click)="goLogin()">重新登录</button>
-      </div>
+      <nz-result [nzStatus]="resultStatus" [nzTitle]="title" [nzSubTitle]="message">
+        <div nz-result-extra>
+          @if (status === 429 && countdown > 0) {
+            <span class="muted">{{ appService.t('error.retryAfter', countdown) }}</span>
+          }
+          <button nz-button nzType="primary" (click)="retry()">{{ appService.t('common.retry') }}</button>
+          <a nz-button routerLink="/home">{{ appService.t('error.home') }}</a>
+          @if (status === 401 || status === 403) {
+            <button nz-button type="button" (click)="goLogin()">{{ appService.t('nav.login') }}</button>
+          }
+        </div>
+      </nz-result>
+      <div class="error-code mono">{{ status }}</div>
     </div>
   `,
   styles: [
     `
       .error-page {
-        max-width: 560px;
-        margin: 12vh auto 0;
+        max-width: 640px;
+        margin: 8vh auto 0;
         text-align: center;
       }
-      .code {
-        font-size: 72px;
-        font-weight: 700;
-        color: var(--cube-text-secondary);
-        line-height: 1;
-      }
-      h2 {
-        margin: 16px 0 8px;
-      }
-      p {
-        color: var(--cube-text-secondary);
-      }
-      .actions {
-        display: flex;
-        justify-content: center;
-        gap: 8px;
-        margin-top: 20px;
+      .error-code {
+        color: var(--text-4);
+        font-size: var(--fs-caption);
+        letter-spacing: 0.08em;
       }
     `,
   ],
 })
-export class ErrorPageComponent implements OnInit {
+export class ErrorPageComponent implements OnInit, OnDestroy {
   status = 404;
   title = '页面不存在';
   message = '请求的页面不存在，或已被移动到其它位置。';
+  resultStatus: 'success' | 'error' | 'info' | 'warning' | '404' | '403' | '500' = '404';
+  countdown = 0;
+
+  private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
+    public appService: AppService,
     private route: ActivatedRoute,
     private router: Router,
   ) {}
 
   ngOnInit() {
-    const status = Number(this.route.snapshot.paramMap.get('status') ?? 404) || 404;
-    this.status = status;
+    this.status = Number(this.route.snapshot.paramMap.get('status') ?? 404) || 404;
+    const retryAfter = Number(this.route.snapshot.queryParamMap.get('retryAfter') ?? 0) || 0;
+    if (retryAfter > 0) this.startCountdown(retryAfter);
+    this.applyStatus();
+  }
+
+  ngOnDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  private applyStatus() {
+    const status = this.status;
     if (status === 403) {
-      this.title = '没有访问权限';
+      this.title = this.appService.t('error.403');
       this.message = '当前账号无权访问该页面，请联系管理员分配权限。';
+      this.resultStatus = '403';
     } else if (status === 401) {
-      this.title = '登录已失效';
+      this.title = this.appService.t('error.401');
       this.message = '登录状态已过期，请重新登录后继续。';
+      this.resultStatus = '403';
+    } else if (status === 429) {
+      this.title = this.appService.t('error.429');
+      this.message = '短时间内请求过多，请稍后再试。';
+      this.resultStatus = 'warning';
+    } else if (status === 503) {
+      this.title = this.appService.t('error.maintenance');
+      this.message = '系统正在维护，请稍后再访问。';
+      this.resultStatus = 'warning';
+    } else if (status >= 500) {
+      this.title = this.appService.t('error.500');
+      this.message = '服务端处理失败，请稍后重试或联系管理员。';
+      this.resultStatus = '500';
+    } else if (status === 0) {
+      this.title = this.appService.t('error.offline');
+      this.message = '网络连接已断开，请检查网络后重试。';
+      this.resultStatus = 'warning';
+    } else {
+      this.title = this.appService.t('error.404');
+      this.message = '请求的页面不存在，或已被移动到其它位置。';
+      this.resultStatus = '404';
     }
+  }
+
+  private startCountdown(seconds: number) {
+    this.countdown = Math.max(0, Math.trunc(seconds));
+    if (this.timer) clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      this.countdown -= 1;
+      if (this.countdown <= 0) {
+        if (this.timer) clearInterval(this.timer);
+        this.timer = null;
+      }
+    }, 1000);
+  }
+
+  retry() {
+    if (this.status === 429 && this.countdown > 0) return;
+    const back = history.length > 1;
+    if (back) history.back();
+    else void this.router.navigate(['/home']);
   }
 
   goLogin() {

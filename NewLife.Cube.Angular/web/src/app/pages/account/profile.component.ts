@@ -1,6 +1,7 @@
-import { Component, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
+
 import { FormsModule } from '@angular/forms';
+import { CdkTextareaAutosize } from '@angular/cdk/text-field';
 import { RouterLink } from '@angular/router';
 import { NzCardModule } from 'ng-zorro-antd/card';
 import { NzFormModule } from 'ng-zorro-antd/form';
@@ -18,15 +19,25 @@ import { ApiService } from '../../services/api.service';
 import { UserService } from '../../services/user.service';
 import { AiService } from '../../services/ai.service';
 import { formatDateTime } from '../../utils/format';
+import { IMAGE_ACCEPT, validateUpload } from '../../utils/sanitize';
 
 @Component({
   selector: 'app-profile',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, RouterLink,
-    NzCardModule, NzFormModule, NzInputModule, NzButtonModule,
-    NzSelectModule, NzDatePickerModule, NzAvatarModule, NzAlertModule,
-    NzGridModule, NzSpinModule,
+    FormsModule,
+    CdkTextareaAutosize,
+    RouterLink,
+    NzCardModule,
+    NzFormModule,
+    NzInputModule,
+    NzButtonModule,
+    NzSelectModule,
+    NzDatePickerModule,
+    NzAvatarModule,
+    NzAlertModule,
+    NzGridModule,
+    NzSpinModule
   ],
   template: `
     <nz-spin [nzSpinning]="loading">
@@ -108,11 +119,38 @@ import { formatDateTime } from '../../utils/format';
                 <nz-form-control><input nz-input [ngModel]="registerTime" name="registerTime" disabled /></nz-form-control>
               </nz-form-item>
             </div>
+            <div nz-col [nzXs]="24" [nzSm]="12">
+              <nz-form-item>
+                <nz-form-label>在线状态</nz-form-label>
+                <nz-form-control>
+                  <span class="status-dot" [class.online]="profileStats.online"></span>
+                  {{ profileStats.online ? '在线' : '离线' }}
+                </nz-form-control>
+              </nz-form-item>
+            </div>
+            <div nz-col [nzXs]="24" [nzSm]="12">
+              <nz-form-item>
+                <nz-form-label>登录次数</nz-form-label>
+                <nz-form-control><input nz-input [ngModel]="profileStats.logins" name="logins" disabled /></nz-form-control>
+              </nz-form-item>
+            </div>
+            <div nz-col [nzXs]="24" [nzSm]="12">
+              <nz-form-item>
+                <nz-form-label>上次登录</nz-form-label>
+                <nz-form-control><input nz-input [ngModel]="profileStats.lastLogin" name="lastLogin" disabled /></nz-form-control>
+              </nz-form-item>
+            </div>
+            <div nz-col [nzXs]="24" [nzSm]="12">
+              <nz-form-item>
+                <nz-form-label>上次登录 IP</nz-form-label>
+                <nz-form-control><input nz-input [ngModel]="profileStats.lastLoginIp" name="lastLoginIp" disabled /></nz-form-control>
+              </nz-form-item>
+            </div>
             <div nz-col [nzSpan]="24">
               <nz-form-item>
                 <nz-form-label>备注</nz-form-label>
                 <nz-form-control>
-                  <textarea nz-input [(ngModel)]="form.remark" name="remark" [nzAutosize]="{ minRows: 2 }"></textarea>
+                  <textarea nz-input cdkTextareaAutosize [cdkAutosizeMinRows]="2" [(ngModel)]="form.remark" name="remark"></textarea>
                 </nz-form-control>
               </nz-form-item>
             </div>
@@ -121,6 +159,7 @@ import { formatDateTime } from '../../utils/format';
       </nz-card>
     </nz-spin>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [
     `
       .profile-card {
@@ -147,6 +186,18 @@ import { formatDateTime } from '../../utils/format';
       .hidden-input {
         display: none;
       }
+      .status-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--text-4);
+        margin-right: 6px;
+      }
+      .status-dot.online {
+        background: var(--success);
+        box-shadow: 0 0 0 3px rgba(82, 196, 26, 0.18);
+      }
     `,
   ],
 })
@@ -168,6 +219,7 @@ export class ProfileComponent implements OnInit {
   };
   birthday: Date | null = null;
   registerTime = '';
+  profileStats = { online: false, logins: 0, lastLogin: '', lastLoginIp: '' };
 
   constructor(
     private api: ApiService,
@@ -211,6 +263,12 @@ export class ProfileComponent implements OnInit {
     this.form.remark = info.remark ?? '';
     this.birthday = this.parseDate(info.birthday);
     this.registerTime = formatDateTime(info.registerTime);
+    this.profileStats = {
+      online: info.online === true,
+      logins: Number(info.logins ?? 0) || 0,
+      lastLogin: formatDateTime(info.lastLogin),
+      lastLoginIp: info.lastLoginIP ?? '',
+    };
   }
 
   private parseDate(value?: string | null): Date | null {
@@ -230,6 +288,11 @@ export class ProfileComponent implements OnInit {
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
+    const check = validateUpload(file, { accept: IMAGE_ACCEPT, maxSizeMB: 5 });
+    if (!check.ok) {
+      this.message.error(check.reason === 'size' ? `头像超过 5 MB 限制（${check.sizeMB} MB）` : `不支持的图片类型：${check.ext || '未知'}`);
+      return;
+    }
     this.uploading = true;
     try {
       const res = await this.api.page.uploadFile('/Admin/User', file, {

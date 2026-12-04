@@ -7,7 +7,7 @@ test.describe('认证', () => {
     page.on('pageerror', (error) => errors.push(error.message));
 
     await page.goto('/login');
-    await expect(page.getByRole('heading', { name: /魔方/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /新生命用户中心/ })).toBeVisible();
     await expect(page.getByPlaceholder('请输入用户名')).toBeVisible();
     await expect(page.getByPlaceholder('请输入密码')).toBeVisible();
     await expect(page.getByText('沪ICP备10000000号')).toBeVisible();

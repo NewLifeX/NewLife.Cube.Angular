@@ -1,5 +1,5 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core';
+
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
@@ -57,7 +57,6 @@ const channelLabels: Record<string, string> = {
   selector: 'app-register',
   standalone: true,
   imports: [
-    CommonModule,
     FormsModule,
     NzAlertModule,
     NzButtonModule,
@@ -65,8 +64,9 @@ const channelLabels: Record<string, string> = {
     NzFormModule,
     NzInputModule,
     NzRadioModule,
-    NzSpinModule,
+    NzSpinModule
   ],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div style="display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 24px; box-sizing: border-box; background: linear-gradient(135deg, #1890ff 0%, #722ed1 100%);">
       <nz-card style="width: 460px; max-width: 100%; max-height: 92vh; overflow: auto;" [nzBordered]="false">
@@ -329,7 +329,15 @@ export class RegisterComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
-    this.tenant = resolveRegisterTenant(this.route.snapshot.queryParams as Record<string, unknown>);
+    const query = this.route.snapshot.queryParams as Record<string, unknown>;
+    const pick = (value: unknown) => (typeof value === 'string' && value ? value : '');
+    let oauthToken = pick(query['oauthToken']) || pick(query['oauth_token']);
+    if (!oauthToken && query['category'] === 'oauth') oauthToken = pick(query['token']);
+    if (oauthToken) {
+      void this.router.navigate(['/oauth/register'], { queryParams: { token: oauthToken } });
+      return;
+    }
+    this.tenant = resolveRegisterTenant(query);
     void this.loadConfig();
   }
 

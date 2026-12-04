@@ -5,8 +5,9 @@ import {
   OnDestroy,
   OnInit,
   ViewChild,
+  ChangeDetectionStrategy
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { Router, NavigationEnd } from '@angular/router';
@@ -14,11 +15,13 @@ import { Subscription } from 'rxjs';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzCheckboxModule } from 'ng-zorro-antd/checkbox';
-import { NzToolTipModule } from 'ng-zorro-antd/tooltip';
+import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { ApiService } from '../services/api.service';
 import { AiService } from '../services/ai.service';
 import { renderMarkdown } from '../utils/markdown';
+import { renderMermaidBlocks } from '../utils/mermaid';
+import { sanitizeHtml } from '../utils/sanitize';
 import {
   encodeAiQuery,
   loadAiSessionId,
@@ -61,7 +64,7 @@ interface AiFillResult {
 @Component({
   selector: 'app-ai-assistant',
   standalone: true,
-  imports: [CommonModule, FormsModule, NzButtonModule, NzInputModule, NzCheckboxModule, NzToolTipModule],
+  imports: [FormsModule, NzButtonModule, NzInputModule, NzCheckboxModule, NzTooltipModule],
   template: `
     @if (enabled) {
       <div class="ai-assistant" [class.panel-open]="visible" [style.--ai-primary]="primaryColor" [style.--ai-secondary]="secondaryColor">
@@ -91,6 +94,7 @@ interface AiFillResult {
                 <button nz-button nzType="text" nzSize="small" nz-tooltip="收起" (click)="togglePanel()">✕</button>
               </div>
             </div>
+            <div class="ai-context" [nz-tooltip]="contextLabel">{{ contextLabel }}</div>
 
             <div class="ai-messages" #msgBox>
               @if (!messages.length) {
@@ -142,6 +146,7 @@ interface AiFillResult {
       </div>
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [
     `
       .ai-assistant {
@@ -150,13 +155,21 @@ interface AiFillResult {
         bottom: 24px;
         z-index: 1200;
       }
+      .ai-context {
+        padding: 2px 12px 6px;
+        font-size: 11px;
+        color: var(--text-3);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        border-bottom: 1px solid var(--border);
+      }
       .ai-fab {
         width: 52px;
         height: 52px;
         border: none;
         border-radius: 50%;
-        background: linear-gradient(135deg, var(--ai-primary, #2ecc71) 0%, var(--ai-secondary, #1e8e3e) 100%);
-        box-shadow: 0 4px 14px rgba(46, 204, 113, 0.45);
+        background: linear-gradient(135deg, var(--ai-primary, #2ecc71) 0%, var(--ai-secondary, #1e8e3e) 100%);        box-shadow: 0 4px 14px rgba(46, 204, 113, 0.45);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -277,6 +290,8 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
   streaming = false;
   primaryColor = '#2ecc71';
   secondaryColor = '#1e8e3e';
+  /** Mermaid 脚本地址（/Cube/GetAiConfig 下发，空值回退公共 CDN） */
+  mermaidUrl = '';
 
   messages: AiMessage[] = [];
   toolCards: ToolCard[] = [];
@@ -304,6 +319,13 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
     void this.loadConfig();
   }
 
+  /** 页面上下文 chip：当前路径 + 列表/表单/详情 */
+  get contextLabel(): string {
+    const ctx = this.ai.pageContext;
+    const kind = ctx.page === 'form' ? (ctx.mode === 'edit' ? '编辑表单' : '新增表单') : ctx.page === 'detail' ? '详情' : '列表';
+    return `${this.pageKey || location.pathname} · ${kind}`;
+  }
+
   ngOnDestroy() {
     this.routerSub?.unsubscribe();
   }
@@ -324,6 +346,7 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
       this.enabled = this.readBool(data, 'AISwitch');
       this.primaryColor = String(this.readValue(data, 'AIPrimaryColor') || this.primaryColor);
       this.secondaryColor = String(this.readValue(data, 'AISecondaryColor') || this.secondaryColor);
+      this.mermaidUrl = String(this.readValue(data, 'MermaidUrl') || '');
       this.cdr.detectChanges();
     } catch {
       // 配置获取失败时不显示浮窗
@@ -381,6 +404,14 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
     }, 30);
   }
 
+  /** 流式结束后再渲染 Mermaid，避免逐字重绘图表 */
+  private scheduleMermaid() {
+    setTimeout(() => {
+      const el = this.msgBox?.nativeElement;
+      if (el) void renderMermaidBlocks(el, this.mermaidUrl);
+    }, 0);
+  }
+
   private appendUser(text: string) {
     this.messages = [...this.messages, { id: ++this.seq, type: 'user', text }];
   }
@@ -398,7 +429,7 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
   }
 
   private render(text: string): SafeHtml {
-    return this.sanitizer.bypassSecurityTrustHtml(renderMarkdown(text));
+    return this.sanitizer.bypassSecurityTrustHtml(sanitizeHtml(renderMarkdown(text)));
   }
 
   async send() {
@@ -471,6 +502,7 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
       } catch {
         /* 组件已销毁 */
       }
+      this.scheduleMermaid();
     }
   }
 

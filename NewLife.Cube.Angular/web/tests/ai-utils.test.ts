@@ -15,6 +15,7 @@ import {
   serializeAiResult,
 } from '../src/app/utils/ai.ts';
 import { escapeHtml, renderMarkdown } from '../src/app/utils/markdown.ts';
+import { sanitizeHtml } from '../src/app/utils/sanitize.ts';
 
 function memoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -119,5 +120,11 @@ describe('Markdown 渲染', () => {
     assert.ok(html.includes('<strong>粗</strong>'));
     assert.ok(html.includes('<em>斜</em>'));
     assert.ok(html.includes('<code>code</code>'));
+  });
+
+  it('mermaid 代码块经白名单清理后仍保留 language-mermaid 类名', () => {
+    const html = sanitizeHtml(renderMarkdown('```mermaid\ngraph TD\n  A --> B\n```'));
+    assert.ok(html.includes('class="language-mermaid"'));
+    assert.ok(html.includes('graph TD'));
   });
 });

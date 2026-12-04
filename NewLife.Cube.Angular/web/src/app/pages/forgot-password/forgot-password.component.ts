@@ -1,5 +1,5 @@
-import { Component } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, ChangeDetectionStrategy } from '@angular/core';
+
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
@@ -16,54 +16,68 @@ import { validateResetPassword, type ResetPasswordForm } from '../../utils/forgo
   selector: 'app-forgot-password',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, NzAlertModule, NzButtonModule, NzCardModule,
-    NzFormModule, NzInputModule, NzRadioModule,
+    FormsModule,
+    NzAlertModule,
+    NzButtonModule,
+    NzCardModule,
+    NzFormModule,
+    NzInputModule,
+    NzRadioModule
   ],
   template: `
     <div class="forgot-wrap">
       <nz-card nzTitle="重置密码" [nzBordered]="false" class="forgot-card">
-        <form nz-form *ngIf="step === 'input'" (ngSubmit)="onSendCode()">
-          <nz-form-item>
-            <nz-form-label nzRequired>手机号或邮箱</nz-form-label>
-            <nz-form-control [nzErrorTip]="errors.username">
-              <input nz-input name="username" [(ngModel)]="form.username" placeholder="请输入手机号或邮箱" />
-            </nz-form-control>
-          </nz-form-item>
-          <nz-form-item>
-            <nz-form-label>验证渠道</nz-form-label>
-            <nz-form-control>
-              <nz-radio-group [(ngModel)]="form.channel" name="channel">
-                <label nz-radio nzValue="Sms">短信</label>
-                <label nz-radio nzValue="Mail">邮箱</label>
-              </nz-radio-group>
-            </nz-form-control>
-          </nz-form-item>
-          <nz-alert *ngIf="error" nzType="error" [nzMessage]="error" nzShowIcon class="mb12"></nz-alert>
-          <button nz-button nzType="primary" nzBlock [nzLoading]="sending">发送验证码</button>
-        </form>
+        @if (step === 'input') {
+          <form nz-form (ngSubmit)="onSendCode()">
+            <nz-form-item>
+              <nz-form-label nzRequired>手机号或邮箱</nz-form-label>
+              <nz-form-control [nzErrorTip]="errors.username">
+                <input nz-input name="username" [(ngModel)]="form.username" placeholder="请输入手机号或邮箱"
+                  (ngModelChange)="onAccountChange($event)" />
+              </nz-form-control>
+            </nz-form-item>
+            <nz-form-item>
+              <nz-form-label>验证渠道</nz-form-label>
+              <nz-form-control>
+                <nz-radio-group [(ngModel)]="form.channel" name="channel">
+                  <label nz-radio nzValue="Sms">短信</label>
+                  <label nz-radio nzValue="Mail">邮箱</label>
+                </nz-radio-group>
+              </nz-form-control>
+            </nz-form-item>
+            @if (error) {
+              <nz-alert nzType="error" [nzMessage]="error" nzShowIcon class="mb12"></nz-alert>
+            }
+            <button nz-button nzType="primary" nzBlock [nzLoading]="sending">发送验证码</button>
+          </form>
+        }
 
-        <form nz-form *ngIf="step === 'verify'" (ngSubmit)="onConfirmReset()">
-          <nz-form-item>
-            <nz-form-label nzRequired>验证码</nz-form-label>
-            <nz-form-control [nzErrorTip]="errors.code">
-              <input nz-input name="code" [(ngModel)]="form.code" placeholder="请输入验证码" />
-            </nz-form-control>
-          </nz-form-item>
-          <nz-form-item>
-            <nz-form-label nzRequired>新密码</nz-form-label>
-            <nz-form-control [nzErrorTip]="errors.newPassword">
-              <input nz-input type="password" name="newPassword" [(ngModel)]="form.newPassword" placeholder="请输入新密码" />
-            </nz-form-control>
-          </nz-form-item>
-          <nz-form-item>
-            <nz-form-label nzRequired>确认密码</nz-form-label>
-            <nz-form-control [nzErrorTip]="errors.confirmPassword">
-              <input nz-input type="password" name="confirmPassword" [(ngModel)]="form.confirmPassword" placeholder="请再次输入新密码" />
-            </nz-form-control>
-          </nz-form-item>
-          <nz-alert *ngIf="error" nzType="error" [nzMessage]="error" nzShowIcon class="mb12"></nz-alert>
-          <button nz-button nzType="primary" nzBlock [nzLoading]="submitting">确认重置</button>
-        </form>
+        @if (step === 'verify') {
+          <form nz-form (ngSubmit)="onConfirmReset()">
+            <nz-form-item>
+              <nz-form-label nzRequired>验证码</nz-form-label>
+              <nz-form-control [nzErrorTip]="errors.code">
+                <input nz-input name="code" [(ngModel)]="form.code" placeholder="请输入验证码" />
+              </nz-form-control>
+            </nz-form-item>
+            <nz-form-item>
+              <nz-form-label nzRequired>新密码</nz-form-label>
+              <nz-form-control [nzErrorTip]="errors.newPassword">
+                <input nz-input type="password" name="newPassword" [(ngModel)]="form.newPassword" placeholder="请输入新密码" />
+              </nz-form-control>
+            </nz-form-item>
+            <nz-form-item>
+              <nz-form-label nzRequired>确认密码</nz-form-label>
+              <nz-form-control [nzErrorTip]="errors.confirmPassword">
+                <input nz-input type="password" name="confirmPassword" [(ngModel)]="form.confirmPassword" placeholder="请再次输入新密码" />
+              </nz-form-control>
+            </nz-form-item>
+            @if (error) {
+              <nz-alert nzType="error" [nzMessage]="error" nzShowIcon class="mb12"></nz-alert>
+            }
+            <button nz-button nzType="primary" nzBlock [nzLoading]="submitting">确认重置</button>
+          </form>
+        }
 
         <div class="forgot-back">
           <button nz-button nzType="link" type="button" (click)="onBack()">
@@ -72,7 +86,8 @@ import { validateResetPassword, type ResetPasswordForm } from '../../utils/forgo
         </div>
       </nz-card>
     </div>
-  `,
+    `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .forgot-wrap { display: flex; align-items: center; justify-content: center; min-height: 100vh; background: #f5f5f5; }
     .forgot-card { width: 440px; }
@@ -125,6 +140,12 @@ export class ForgotPasswordComponent {
     } finally {
       this.sending = false;
     }
+  }
+
+  onAccountChange(value: string) {
+    const text = (value ?? '').trim();
+    if (/^1\d{10}$/.test(text)) this.form.channel = 'Sms';
+    else if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text)) this.form.channel = 'Mail';
   }
 
   async onSendCode() {

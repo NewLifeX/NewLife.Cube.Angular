@@ -1,11 +1,19 @@
-import { Injectable, signal } from '@angular/core';
-import type { SiteConfig } from '@newlifex/cube';
+import { Injectable, computed, signal } from '@angular/core';
+import { clearPageMetaCache, type SiteConfig } from '@newlifex/cube';
 import { ApiService } from './api.service';
+import { I18nService } from './i18n.service';
+import { UserService } from './user.service';
+import { DirtyStateService } from './dirty-state.service';
+import { applyDocumentLanguage } from '../utils/i18n';
 import { loadLanguage, saveLanguage } from '../utils/auth';
 
 const THEME_KEY = 'cube.angular.theme';
+const LAYOUT_KEY = 'cube.angular.layout';
 const DARK_LINK_ID = 'cube-dark-theme';
 const DARK_CSS = 'ng-zorro-antd.dark.min.css';
+
+/** 布局模式 */
+export type LayoutMode = 'side' | 'top' | 'mix';
 
 function storage(): Storage | null {
   try {
@@ -27,23 +35,45 @@ export function loadDarkMode(): boolean {
   }
 }
 
+/** 读取布局偏好 */
+export function loadLayoutMode(): LayoutMode {
+  try {
+    const saved = storage()?.getItem(LAYOUT_KEY);
+    if (saved === 'top' || saved === 'mix' || saved === 'side') return saved;
+  } catch {
+    /* 隐私模式 */
+  }
+  return 'side';
+}
+
 @Injectable({ providedIn: 'root' })
 export class AppService {
   private _collapsed = signal(false);
   private _darkMode = signal(loadDarkMode());
   private _siteConfig = signal<SiteConfig | null>(null);
-  private _language = signal(loadLanguage());
+  private _layout = signal<LayoutMode>(loadLayoutMode());
 
   readonly collapsed = this._collapsed.asReadonly();
   readonly darkMode = this._darkMode.asReadonly();
   readonly siteConfig = this._siteConfig.asReadonly();
-  readonly language = this._language.asReadonly();
+  readonly layout = this._layout.asReadonly();
+  /** 当前语言（与 I18nService 同步） */
+  readonly language = computed(() => this.i18n.lang());
+  readonly dir = computed(() => this.i18n.dir());
+  readonly rtl = computed(() => this.i18n.rtl());
 
-  constructor(private api: ApiService) {}
+  constructor(
+    private api: ApiService,
+    public i18n: I18nService,
+    private userService: UserService,
+    private dirty: DirtyStateService,
+  ) {}
 
   /** 应用首屏主题（main.ts 启动时调用一次） */
   initTheme() {
     this.applyDarkMode(this._darkMode());
+    applyDocumentLanguage(this.i18n.lang());
+    if (loadLanguage() !== this.i18n.lang()) saveLanguage(loadLanguage() ? this.i18n.lang() : '');
   }
 
   toggleCollapsed() {
@@ -64,11 +94,35 @@ export class AppService {
     this.applyDarkMode(dark);
   }
 
-  /** 切换界面语言：服务端按 Accept-Language 返回菜单/元数据，刷新后生效 */
+  /** 切换布局：侧边 / 顶部 / 混合 */
+  setLayout(mode: LayoutMode) {
+    this._layout.set(mode);
+    try {
+      storage()?.setItem(LAYOUT_KEY, mode);
+    } catch {
+      /* 隐私模式忽略 */
+    }
+    if (mode !== 'side') this._collapsed.set(false);
+  }
+
+  /** 切换界面语言：即时切换词表；无未保存表单时整页刷新让后端文案同步 */
   setLanguage(language: string) {
-    saveLanguage(language);
-    this._language.set(language);
-    window.location.reload();
+    this.i18n.setLanguage(language);
+    applyDocumentLanguage(this.i18n.lang());
+    saveLanguage(language ? this.i18n.lang() : '');
+    clearPageMetaCache();
+    void this.fetchSiteConfig();
+    if (this.userService.isLoggedIn()) void this.userService.fetchMenus().catch(() => undefined);
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cube:language-changed'));
+    // 有脏表单时保持当前页面（词表已即时切换），避免丢失输入
+    if (typeof window !== 'undefined' && !this.dirty.hasDirty) {
+      window.setTimeout(() => window.location.reload(), 60);
+    }
+  }
+
+  /** 取词 */
+  t(key: string, ...args: unknown[]): string {
+    return this.i18n.t(key, ...args);
   }
 
   async fetchSiteConfig() {
@@ -76,7 +130,8 @@ export class AppService {
       const res = await this.api.site.getSite();
       if (res.data) {
         this._siteConfig.set(res.data);
-        if (!this._language()) this._language.set(res.data.language?.current ?? '');
+        this.i18n.mergeOptions(res.data.language?.options ?? []);
+        if (!this.language() && res.data.language?.current) this.i18n.setLanguage(res.data.language.current);
       }
     } catch {
       /* 站点配置加载失败不阻塞页面 */
@@ -86,6 +141,7 @@ export class AppService {
   private applyDarkMode(dark: boolean) {
     if (typeof document === 'undefined') return;
     document.body.classList.toggle('dark-theme', dark);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
 
     let link = document.getElementById(DARK_LINK_ID) as HTMLLinkElement | null;
     if (dark) {

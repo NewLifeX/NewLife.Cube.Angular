@@ -1,44 +1,66 @@
-import { Component, ElementRef, EventEmitter, Input, Output, ViewChild } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, ElementRef, EventEmitter, Input, Output, ViewChild, ChangeDetectionStrategy } from '@angular/core';
+
 import { FormsModule } from '@angular/forms';
 import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import type { MenuItem } from '@newlifex/cube';
-import { searchMenus, type MenuSearchResult } from '../utils/menu-search';
+import { flattenMenus, searchMenus, type FlatMenuItem, type MenuSearchResult } from '../utils/menu-search';
+import { AppService } from '../services/app.service';
 
-/** 菜单搜索弹窗（Ctrl+K）：模糊匹配显示名/名称/拼音/地址，回车跳转 */
+interface HighlightPart {
+  text: string;
+  hit: boolean;
+}
+
+/** 菜单搜索弹窗（Ctrl+K）：模糊匹配显示名/名称/拼音/首字母/地址，高亮命中并支持快捷入口 */
 @Component({
   selector: 'app-menu-search',
   standalone: true,
-  imports: [CommonModule, FormsModule, NzModalModule, NzInputModule],
+  imports: [FormsModule, NzModalModule, NzInputModule],
   template: `
-    <nz-modal [(nzVisible)]="visible" nzTitle="搜索菜单" [nzFooter]="null" [nzWidth]="560" (nzOnCancel)="close()">
+    <nz-modal [(nzVisible)]="visible" [nzTitle]="appService.t('menu.search')" [nzFooter]="null" [nzWidth]="560" [nzAutofocus]="null" (nzAfterOpen)="focusInput()" (nzOnCancel)="close()">
       <ng-container *nzModalContent>
         <input
           #searchInput
           nz-input
           [(ngModel)]="keyword"
           name="menuKeyword"
-          placeholder="输入菜单名称、拼音或地址，回车跳转"
+          [placeholder]="appService.t('menu.searchPlaceholder')"
           (ngModelChange)="onKeywordChange()"
           (keydown)="onKeydown($event)" />
         <div class="results">
           @if (!keyword.trim()) {
-            <p class="hint">支持中文、拼音全拼、首字母与地址搜索</p>
+            @if (quickLinks.length) {
+              <p class="hint">{{ appService.t('menu.quickLinks') }}</p>
+              @for (item of quickLinks; track item.id) {
+                <div class="result" (click)="selectUrl(item.url)">
+                  <span class="title">{{ item.title }}</span>
+                  <span class="path">{{ item.path }}</span>
+                </div>
+              }
+            } @else {
+              <p class="hint">支持中文、拼音全拼、首字母与地址搜索</p>
+            }
           } @else if (!results.length) {
-            <p class="hint">没有匹配的菜单</p>
+            <p class="hint">{{ appService.t('menu.searchEmpty') }}</p>
           } @else {
             @for (item of results; track item.menu.id; let i = $index) {
               <div class="result" [class.active]="i === activeIndex" (mouseenter)="activeIndex = i" (click)="select(item)">
-                <span class="title">{{ item.menu.title }}</span>
+                <span class="title">
+                  @for (part of highlight(item.menu.title); track $index) {
+                    @if (part.hit) { <mark>{{ part.text }}</mark> } @else { {{ part.text }} }
+                  }
+                </span>
                 <span class="path">{{ item.menu.path }}</span>
               </div>
             }
           }
         </div>
+        <p class="shortcut">{{ appService.t('menu.shortcut') }}</p>
       </ng-container>
     </nz-modal>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [
     `
       .results {
@@ -47,7 +69,7 @@ import { searchMenus, type MenuSearchResult } from '../utils/menu-search';
         overflow-y: auto;
       }
       .hint {
-        color: var(--cube-text-secondary);
+        color: var(--text-3);
         font-size: 13px;
       }
       .result {
@@ -58,14 +80,26 @@ import { searchMenus, type MenuSearchResult } from '../utils/menu-search';
         cursor: pointer;
       }
       .result.active {
-        background: rgba(22, 119, 255, 0.1);
+        background: var(--brand-bg);
       }
       .title {
         font-size: 14px;
       }
       .path {
         font-size: 12px;
-        color: var(--cube-text-secondary);
+        color: var(--text-3);
+      }
+      mark {
+        padding: 0 1px;
+        background: #ffe58f;
+        color: inherit;
+        border-radius: 2px;
+      }
+      .shortcut {
+        margin: 8px 0 0;
+        text-align: right;
+        font-size: 12px;
+        color: var(--text-4);
       }
     `,
   ],
@@ -81,12 +115,24 @@ export class MenuSearchComponent {
   results: MenuSearchResult[] = [];
   activeIndex = 0;
 
+  constructor(public appService: AppService) {}
+
+  /** 快捷入口：名称或地址以 ~ 开头的隐藏菜单 */
+  get quickLinks(): FlatMenuItem[] {
+    return flattenMenus(this.menus).filter((item) => item.url && (item.name.startsWith('~') || item.url.startsWith('~')));
+  }
+
   open() {
     this.visible = true;
     this.keyword = '';
     this.results = [];
     this.activeIndex = 0;
-    setTimeout(() => this.searchInput?.nativeElement.focus(), 50);
+    setTimeout(() => this.focusInput(), 50);
+  }
+
+  /** 模态打开后聚焦搜索框（nzAutofocus=null 避免关闭按钮抢焦点，Enter 才能命中结果） */
+  focusInput() {
+    this.searchInput?.nativeElement.focus();
   }
 
   close() {
@@ -115,8 +161,26 @@ export class MenuSearchComponent {
   }
 
   select(item: MenuSearchResult) {
-    if (!item.menu.url) return;
-    this.selected.emit(item.menu.url);
+    this.selectUrl(item.menu.url);
+  }
+
+  selectUrl(url: string) {
+    if (!url) return;
+    this.selected.emit(url.startsWith('~') ? url.replace(/^~+/, '') : url);
     this.close();
+  }
+
+  /** 命中高亮：按当前关键词（首个词）切分标题 */
+  highlight(text: string): HighlightPart[] {
+    const source = text ?? '';
+    const key = (this.keyword ?? '').trim().split(/\s+/)[0] ?? '';
+    if (!key) return [{ text: source, hit: false }];
+    const index = source.toLowerCase().indexOf(key.toLowerCase());
+    if (index < 0) return [{ text: source, hit: false }];
+    return [
+      { text: source.slice(0, index), hit: false },
+      { text: source.slice(index, index + key.length), hit: true },
+      { text: source.slice(index + key.length), hit: false },
+    ].filter((part) => part.text.length > 0);
   }
 }

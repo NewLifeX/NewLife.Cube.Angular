@@ -1,6 +1,7 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core';
+
 import { FormsModule } from '@angular/forms';
+import { CdkTextareaAutosize } from '@angular/cdk/text-field';
 import { Router, RouterLink } from '@angular/router';
 import { NzCardModule } from 'ng-zorro-antd/card';
 import { NzDescriptionsModule } from 'ng-zorro-antd/descriptions';
@@ -15,6 +16,7 @@ import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzPopconfirmModule } from 'ng-zorro-antd/popconfirm';
 import { NzDividerModule } from 'ng-zorro-antd/divider';
 import { NzGridModule } from 'ng-zorro-antd/grid';
+import { NzIconModule } from 'ng-zorro-antd/icon';
 import { NzSpinModule } from 'ng-zorro-antd/spin';
 import { NzSpaceModule } from 'ng-zorro-antd/space';
 import { NzMessageService } from 'ng-zorro-antd/message';
@@ -28,11 +30,25 @@ import { validateChangePassword, type PasswordSecurity } from '../../utils/passw
   selector: 'app-security',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, RouterLink,
-    NzCardModule, NzDescriptionsModule, NzFormModule, NzInputModule,
-    NzButtonModule, NzSelectModule, NzAlertModule, NzTagModule,
-    NzTableModule, NzModalModule, NzPopconfirmModule, NzDividerModule,
-    NzGridModule, NzSpinModule, NzSpaceModule,
+    FormsModule,
+    CdkTextareaAutosize,
+    RouterLink,
+    NzCardModule,
+    NzDescriptionsModule,
+    NzFormModule,
+    NzInputModule,
+    NzButtonModule,
+    NzSelectModule,
+    NzAlertModule,
+    NzTagModule,
+    NzTableModule,
+    NzModalModule,
+    NzPopconfirmModule,
+    NzDividerModule,
+    NzGridModule,
+    NzIconModule,
+    NzSpinModule,
+    NzSpaceModule
   ],
   template: `
     <nz-spin [nzSpinning]="loading">
@@ -178,7 +194,9 @@ import { validateChangePassword, type PasswordSecurity } from '../../utils/passw
             <div class="bind-platforms">
               <span class="muted">可绑定平台：</span>
               @for (item of binds!.oAuthItems!; track item.name) {
-                <nz-tag nzColor="blue">{{ item.nickName || item.name }}</nz-tag>
+                <a nz-button nzSize="small" [href]="bindUrl(item.name)" target="_self">
+                  <span nz-icon nzType="link"></span>{{ item.nickName || item.name }}
+                </a>
               }
             </div>
           }
@@ -186,7 +204,7 @@ import { validateChangePassword, type PasswordSecurity } from '../../utils/passw
 
         <nz-card nzTitle="注销账号" class="danger-card">
           <nz-alert nzType="error" nzMessage="注销账号不可恢复：账号将被禁用，个性化数据将被清空" nzShowIcon></nz-alert>
-          <button nz-button nzType="primary" nzDanger style="margin-top: 12px" [nzLoading]="closing" nz-popconfirm nzPopconfirmTitle="注销后不可恢复，确认继续？" (nzOnConfirm)="closeAccount()">注销账号</button>
+          <button nz-button nzType="primary" nzDanger style="margin-top: 12px" [nzLoading]="closing" (click)="closeVisible = true">注销账号</button>
         </nz-card>
       </div>
     </nz-spin>
@@ -196,7 +214,7 @@ import { validateChangePassword, type PasswordSecurity } from '../../utils/passw
         <nz-alert nzType="info" nzMessage="使用 Authenticator App 扫描或手动录入密钥后，输入第一个验证码完成启用" nzShowIcon style="margin-bottom: 12px"></nz-alert>
         @if (mfaQrCodeUri) {
           <p class="muted">二维码 URI</p>
-          <textarea nz-input [ngModel]="mfaQrCodeUri" name="mfaUri" readonly [nzAutosize]="{ minRows: 2 }"></textarea>
+          <textarea nz-input cdkTextareaAutosize [cdkAutosizeMinRows]="2" [ngModel]="mfaQrCodeUri" name="mfaUri" readonly></textarea>
         }
         <p class="muted">密钥：<strong>{{ mfaSecret }}</strong></p>
         <input nz-input [(ngModel)]="mfaCode" name="mfaCode" placeholder="请输入 6 位验证码" style="margin-bottom: 12px" />
@@ -213,7 +231,17 @@ import { validateChangePassword, type PasswordSecurity } from '../../utils/passw
         <input nz-input [(ngModel)]="mfaCode" name="mfaDisableCode" placeholder="请输入当前验证码" />
       </ng-container>
     </nz-modal>
+
+    <nz-modal [(nzVisible)]="closeVisible" nzTitle="注销账号" [nzOkDanger]="true" nzOkText="永久注销"
+      [nzOkLoading]="closing" [nzOkDisabled]="!canCloseAccount" (nzOnOk)="closeAccount()" [nzWidth]="480">
+      <ng-container *nzModalContent>
+        <nz-alert nzType="error" nzMessage="此操作不可恢复，请输入登录名确认" nzShowIcon style="margin-bottom: 12px"></nz-alert>
+        <p class="muted">当前账号：<strong>{{ profile?.name || userService.displayName() || '-' }}</strong></p>
+        <input nz-input [(ngModel)]="closeConfirm" placeholder="请输入登录名以确认" autocomplete="off" />
+      </ng-container>
+    </nz-modal>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [
     `
       .security-page {
@@ -274,6 +302,8 @@ export class SecurityComponent implements OnInit, OnDestroy {
   mfaLoading = false;
 
   closing = false;
+  closeVisible = false;
+  closeConfirm = '';
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
@@ -283,6 +313,13 @@ export class SecurityComponent implements OnInit, OnDestroy {
     private message: NzMessageService,
     private router: Router,
   ) {}
+
+  /** 注销需输入登录名确认 */
+  get canCloseAccount(): boolean {
+    if (!this.closeConfirm.trim()) return false;
+    const name = (this.profile?.name || this.userService.user()?.name || '').trim();
+    return !!name && this.closeConfirm.trim().toLowerCase() === name.toLowerCase();
+  }
 
   async ngOnInit() {
     this.ai.resetPageContext();
@@ -477,7 +514,18 @@ export class SecurityComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** 绑定第三方：跳 SSO 登录，回跳安全中心 */
+  bindUrl(provider?: string): string {
+    const name = encodeURIComponent(provider ?? '');
+    const back = encodeURIComponent(`${location.origin}/profile/security`);
+    return `/Sso/Login/${name}?r=${back}`;
+  }
+
   async closeAccount() {
+    if (!this.canCloseAccount) {
+      this.message.warning('请输入登录名确认注销');
+      return;
+    }
     this.closing = true;
     try {
       const res = await this.api.user.closeAccount();
@@ -485,6 +533,7 @@ export class SecurityComponent implements OnInit, OnDestroy {
         this.message.error(res.message || '注销失败');
         return;
       }
+      this.closeVisible = false;
       this.message.success('账号已注销');
       await this.userService.logout();
       await this.router.navigate(['/login']);

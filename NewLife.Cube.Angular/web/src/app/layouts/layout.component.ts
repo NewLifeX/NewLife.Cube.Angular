@@ -1,6 +1,6 @@
-import { Component, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { NavigationEnd, Router, RouterOutlet, RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit, ViewChild, effect } from '@angular/core';
+
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { Subscription } from 'rxjs';
 import {
   closeAllTabs,
@@ -16,20 +16,29 @@ import { NzLayoutModule } from 'ng-zorro-antd/layout';
 import { NzMenuModule } from 'ng-zorro-antd/menu';
 import { NzBreadCrumbModule } from 'ng-zorro-antd/breadcrumb';
 import { NzButtonModule } from 'ng-zorro-antd/button';
-import { NzDropDownModule } from 'ng-zorro-antd/dropdown';
+import { NzDropdownModule } from 'ng-zorro-antd/dropdown';
 import { NzAvatarModule } from 'ng-zorro-antd/avatar';
 import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzIconModule } from 'ng-zorro-antd/icon';
 import { NzDrawerModule } from 'ng-zorro-antd/drawer';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzInputModule } from 'ng-zorro-antd/input';
-import { NzToolTipModule } from 'ng-zorro-antd/tooltip';
+import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
+import { NzDividerModule } from 'ng-zorro-antd/divider';
+import { NzMessageService } from 'ng-zorro-antd/message';
+import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { FormsModule } from '@angular/forms';
-import { AppService } from '../services/app.service';
+import { AppService, type LayoutMode } from '../services/app.service';
 import { UserService } from '../services/user.service';
+import { NotifyService } from '../services/notify.service';
 import { MenuSearchComponent } from '../components/menu-search.component';
 import { AiAssistantComponent } from '../components/ai-assistant.component';
+import { NotifyBellComponent } from '../components/notify-bell.component';
+import { MenuItemsComponent } from '../components/menu-items.component';
 import { findMenuChain } from '../utils/menu-search';
+import { filterVisibleMenus, isExternalMenuUrl } from '../utils/menu-icon';
+import { LANGUAGES } from '../utils/i18n';
+import { resolveError } from '../utils/http';
 
 const TABS_KEY = 'cube.angular.tabs';
 
@@ -37,88 +46,74 @@ const TABS_KEY = 'cube.angular.tabs';
   selector: 'app-layout',
   standalone: true,
   imports: [
-    CommonModule, RouterOutlet, RouterLink, FormsModule,
-    NzLayoutModule, NzMenuModule, NzBreadCrumbModule,
-    NzButtonModule, NzDropDownModule, NzAvatarModule,
-    NzSwitchModule, NzIconModule, NzDrawerModule, NzTagModule,
-    NzInputModule, NzToolTipModule,
-    MenuSearchComponent, AiAssistantComponent,
+    RouterOutlet,
+    RouterLink,
+    FormsModule,
+    NzLayoutModule,
+    NzMenuModule,
+    NzBreadCrumbModule,
+    NzButtonModule,
+    NzDropdownModule,
+    NzAvatarModule,
+    NzSwitchModule,
+    NzIconModule,
+    NzDrawerModule,
+    NzTagModule,
+    NzInputModule,
+    NzTooltipModule,
+    NzDividerModule,
+    NzAlertModule,
+    MenuSearchComponent,
+    NotifyBellComponent,
+    MenuItemsComponent,
+    AiAssistantComponent,
   ],
   template: `
     <nz-layout style="min-height: 100vh">
-      @if (!isNarrow) {
+      @if (layoutMode === 'side' && !isNarrow) {
         <nz-sider nzCollapsible [nzCollapsed]="appService.collapsed()" [nzTrigger]="null" [nzWidth]="220" [nzCollapsedWidth]="48">
           <div class="brand">
             @if (appService.siteConfig()?.logo) {
               <img [src]="appService.siteConfig()!.logo" alt="" class="brand-logo" />
             }
             @if (!appService.collapsed()) {
-              <span>{{ appService.siteConfig()?.name || '魔方管理平台' }}</span>
+              <span>{{ appService.siteConfig()?.name || appService.t('app.name') }}</span>
             }
           </div>
           @if (menuSearchEnabled && !appService.collapsed()) {
             <div class="menu-search">
-              <input nz-input nzSize="small" [(ngModel)]="menuKeyword" placeholder="搜索菜单（Ctrl+K）" (click)="openSearch()" readonly />
+              <input nz-input nzSize="small" [(ngModel)]="menuKeyword" [placeholder]="appService.t('menu.search') + '（Ctrl+K）'" (click)="openSearch()" readonly />
             </div>
           }
           <ul nz-menu nzTheme="dark" nzMode="inline">
-            @for (item of displayMenus; track item.id) {
-              @if (item.children?.length) {
-                <li nz-submenu [nzTitle]="item.displayName || item.name" [nzIcon]="menuIcon(item.icon)">
-                  @for (child of item.children; track child.id) {
-                    @if (child.children?.length) {
-                      <li nz-submenu [nzTitle]="child.displayName || child.name" [nzIcon]="menuIcon(child.icon)">
-                        @for (grand of child.children; track grand.id) {
-                          <li nz-menu-item (click)="navigateTo(grand.url)">{{ grand.displayName || grand.name }}</li>
-                        }
-                      </li>
-                    } @else {
-                      <li nz-menu-item (click)="navigateTo(child.url)">
-                        <span nz-icon [nzType]="menuIcon(child.icon)"></span>
-                        <span>{{ child.displayName || child.name }}</span>
-                      </li>
-                    }
-                  }
-                </li>
-              } @else {
-                <li nz-menu-item (click)="navigateTo(item.url)">
-                  <span nz-icon [nzType]="menuIcon(item.icon)"></span>
-                  <span>{{ item.displayName || item.name }}</span>
-                </li>
-              }
-            }
+            <app-menu-items [menus]="displayMenus" [openIds]="openIds" (openChange)="setOpen($event.id, $event.open)" (itemClick)="onMenuClick()" />
           </ul>
         </nz-sider>
       }
 
-      <nz-drawer [nzVisible]="mobileOpen" nzPlacement="left" [nzWidth]="240" [nzTitle]="appService.siteConfig()?.name || '魔方管理平台'" (nzOnClose)="mobileOpen = false">
-        <ng-container *nzDrawerContent>
-          <ul nz-menu nzMode="inline">
-            @for (item of displayMenus; track item.id) {
-              @if (item.children?.length) {
-                <li nz-submenu [nzTitle]="item.displayName || item.name" [nzIcon]="menuIcon(item.icon)">
-                  @for (child of item.children; track child.id) {
-                    @if (child.children?.length) {
-                      <li nz-submenu [nzTitle]="child.displayName || child.name" [nzIcon]="menuIcon(child.icon)">
-                        @for (grand of child.children; track grand.id) {
-                          <li nz-menu-item (click)="navigateTo(grand.url)">{{ grand.displayName || grand.name }}</li>
-                        }
-                      </li>
-                    } @else {
-                      <li nz-menu-item (click)="navigateTo(child.url)">
-                        <span nz-icon [nzType]="menuIcon(child.icon)"></span>
-                        <span>{{ child.displayName || child.name }}</span>
-                      </li>
-                    }
-                  }
-                </li>
-              } @else {
-                <li nz-menu-item (click)="navigateTo(item.url)">
-                  <span nz-icon [nzType]="menuIcon(item.icon)"></span>
-                  <span>{{ item.displayName || item.name }}</span>
-                </li>
-              }
+      @if (layoutMode === 'mix' && !isNarrow) {
+        <nz-sider [nzWidth]="220" nzTheme="dark">
+          <div class="brand">
+            @if (appService.siteConfig()?.logo) {
+              <img [src]="appService.siteConfig()!.logo" alt="" class="brand-logo" />
             }
+            <span>{{ appService.siteConfig()?.name || appService.t('app.name') }}</span>
+          </div>
+          <ul nz-menu nzTheme="dark" nzMode="inline">
+            <app-menu-items [menus]="mixMenus" [openIds]="openIds" (openChange)="setOpen($event.id, $event.open)" (itemClick)="onMenuClick()" />
+          </ul>
+        </nz-sider>
+      }
+
+      <nz-drawer [nzVisible]="mobileOpen" nzPlacement="left" [nzWidth]="260" [nzTitle]="appService.siteConfig()?.name || appService.t('app.name')" (nzOnClose)="mobileOpen = false">
+        <ng-container *nzDrawerContent>
+          @if (menuSearchEnabled) {
+            <div class="menu-search">
+              <input nz-input nzSize="small" [(ngModel)]="menuKeyword" [placeholder]="appService.t('menu.searchPlaceholder')" />
+            </div>
+          }
+          <ul nz-menu nzMode="inline">
+            <app-menu-items [menus]="displayMenus" [openIds]="openIds" (openChange)="setOpen($event.id, $event.open)" (itemClick)="onMenuClick()" />
           </ul>
         </ng-container>
       </nz-drawer>
@@ -126,44 +121,97 @@ const TABS_KEY = 'cube.angular.tabs';
       <nz-layout>
         <nz-header class="app-header">
           <div class="header-left">
-            <button nz-button nzType="text" (click)="isNarrow ? (mobileOpen = true) : appService.toggleCollapsed()">
-              <span nz-icon [nzType]="!isNarrow && !appService.collapsed() ? 'menu-fold' : 'menu-unfold'"></span>
-            </button>
-            <nz-breadcrumb>
-              <nz-breadcrumb-item><a routerLink="/home">首页</a></nz-breadcrumb-item>
-              @for (node of breadcrumb; track node.id) {
-                <nz-breadcrumb-item>{{ node.title }}</nz-breadcrumb-item>
-              }
-            </nz-breadcrumb>
+            @if (!isNarrow && layoutMode === 'side') {
+              <button nz-button nzType="text" [attr.aria-label]="appService.t('layout.title')" (click)="appService.toggleCollapsed()">
+                <span nz-icon [nzType]="!appService.collapsed() ? 'menu-fold' : 'menu-unfold'"></span>
+              </button>
+            }
+            @if (isNarrow) {
+              <button nz-button nzType="text" aria-label="菜单" (click)="mobileOpen = true">
+                <span nz-icon nzType="menu-unfold"></span>
+              </button>
+            }
+            @if (layoutMode !== 'side' && !isNarrow) {
+              <ul nz-menu nzMode="horizontal" class="top-menu">
+                <app-menu-items [menus]="rootMenus" [openIds]="openIds" (openChange)="setOpen($event.id, $event.open)" (itemClick)="onMenuClick()" />
+              </ul>
+            }
+            @if (layoutMode === 'side' || isNarrow) {
+              <nz-breadcrumb>
+                <nz-breadcrumb-item><a routerLink="/home">{{ appService.t('nav.home') }}</a></nz-breadcrumb-item>
+                @for (node of breadcrumb; track node.id) {
+                  <nz-breadcrumb-item>{{ node.title }}</nz-breadcrumb-item>
+                }
+              </nz-breadcrumb>
+            }
           </div>
 
           <div class="header-right">
             @if (menuSearchEnabled) {
-              <button nz-button nzType="text" title="搜索菜单（Ctrl+K）" nz-tooltip="搜索菜单（Ctrl+K）" (click)="openSearch()">
+              <button nz-button nzType="text" [nz-tooltip]="appService.t('menu.search') + '（Ctrl+K）'" (click)="openSearch()">
                 <span nz-icon nzType="search"></span>
               </button>
             }
 
-            @if (languageOptions.length) {
-              <a nz-dropdown [nzDropdownMenu]="languageMenu" nzTrigger="click" class="header-action" title="界面语言" nz-tooltip="界面语言">
+            <app-notify-bell></app-notify-bell>
+
+            @if (tenantOptions.length) {
+              <a nz-dropdown [nzDropdownMenu]="tenantMenu" nzTrigger="click" class="header-action" [nz-tooltip]="appService.t('tenant.switch')">
+                <span nz-icon nzType="shop"></span>
+                <span class="action-text">{{ currentTenantLabel }}</span>
+              </a>
+              <nz-dropdown-menu #tenantMenu="nzDropdownMenu">
+                <ul nz-menu>
+                  <li nz-menu-item nzDisabled class="menu-caption">{{ appService.t('tenant.current') }}：{{ currentTenantLabel }}</li>
+                  @for (tenant of tenantOptions; track tenant.id) {
+                    <li nz-menu-item [nzSelected]="userService.user()?.tenantId === tenant.id" (click)="switchTenant(tenant.id)">
+                      {{ tenant.name || tenant.code || tenant.id }}
+                    </li>
+                  }
+                  @if (userService.user()?.isSystemAdmin) {
+                    <li nz-menu-divider></li>
+                    <li nz-menu-item (click)="switchTenant(0)">{{ appService.t('tenant.admin') }}</li>
+                  }
+                </ul>
+              </nz-dropdown-menu>
+            }
+
+            @if (languageOptions.length && !languageLocked) {
+              <a nz-dropdown [nzDropdownMenu]="languageMenu" nzTrigger="click" class="header-action" data-testid="language-switch" [attr.title]="appService.t('language.title')" [nz-tooltip]="appService.t('language.title')">
                 <span nz-icon nzType="global"></span>
                 <span class="action-text">{{ languageLabel }}</span>
               </a>
               <nz-dropdown-menu #languageMenu="nzDropdownMenu">
                 <ul nz-menu>
-                  <li nz-menu-item (click)="changeLanguage('')">跟随系统</li>
-                  @for (lang of languageOptions; track lang.name) {
-                    <li nz-menu-item [nzSelected]="appService.language() === lang.name" (click)="changeLanguage(lang.name)">
-                      {{ lang.nativeName || lang.englishName || lang.name }}
+                  <li nz-menu-item [nzSelected]="!savedLanguage" (click)="changeLanguage('')">{{ appService.t('language.system') }}</li>
+                  @for (lang of languageOptions; track lang.code) {
+                    <li nz-menu-item [nzSelected]="appService.language() === lang.code" (click)="changeLanguage(lang.code)">
+                      {{ lang.nativeName || lang.englishName || lang.code }}
                     </li>
                   }
                 </ul>
               </nz-dropdown-menu>
             }
 
-            <button nz-button nzType="text" title="切换主题" [nz-tooltip]="appService.darkMode() ? '切换到浅色' : '切换到深色'" (click)="appService.toggleDarkMode()">
-              <span nz-icon [nzType]="appService.darkMode() ? 'bulb' : 'bulb'"></span>
+            <button nz-button nzType="text" data-testid="theme-switch" [attr.title]="appService.darkMode() ? appService.t('theme.light') : appService.t('theme.dark')" [nz-tooltip]="appService.darkMode() ? appService.t('theme.light') : appService.t('theme.dark')" (click)="appService.toggleDarkMode()">
+              <span nz-icon [nzType]="appService.darkMode() ? 'bulb' : 'skin'"></span>
             </button>
+
+            <a nz-dropdown [nzDropdownMenu]="appearanceMenu" nzTrigger="click" class="header-action" [nz-tooltip]="appService.t('layout.title')">
+              <span nz-icon nzType="appstore"></span>
+            </a>
+            <nz-dropdown-menu #appearanceMenu="nzDropdownMenu">
+              <ul nz-menu>
+                <li nz-menu-item nzDisabled class="menu-caption">{{ appService.t('layout.title') }}</li>
+                <li nz-menu-item [nzSelected]="layoutMode === 'side'" (click)="setLayout('side')">{{ appService.t('layout.side') }}</li>
+                <li nz-menu-item [nzSelected]="layoutMode === 'top'" (click)="setLayout('top')">{{ appService.t('layout.top') }}</li>
+                <li nz-menu-item [nzSelected]="layoutMode === 'mix'" (click)="setLayout('mix')">{{ appService.t('layout.mix') }}</li>
+                <li nz-menu-divider></li>
+                <li nz-menu-item (click)="appService.toggleDarkMode()">
+                  {{ appService.darkMode() ? appService.t('theme.light') : appService.t('theme.dark') }}
+                </li>
+              </ul>
+            </nz-dropdown-menu>
 
             <a nz-dropdown [nzDropdownMenu]="userMenu" nzTrigger="click" class="user-trigger">
               <nz-avatar [nzSrc]="userService.user()?.avatar || undefined" [nzText]="avatarText" nzSize="small"></nz-avatar>
@@ -171,24 +219,30 @@ const TABS_KEY = 'cube.angular.tabs';
             </a>
             <nz-dropdown-menu #userMenu="nzDropdownMenu">
               <ul nz-menu>
-                <li nz-menu-item (click)="go('/profile')"><span nz-icon nzType="user"></span>个人资料</li>
-                <li nz-menu-item (click)="go('/profile/security')"><span nz-icon nzType="lock"></span>安全设置</li>
-                @if (tenants.length) {
-                  <li nz-menu-item nzDisabled class="menu-caption">切换租户</li>
-                  @for (tenant of tenants; track tenant.id) {
-                    <li nz-menu-item [nzSelected]="userService.user()?.tenantId === tenant.id" (click)="switchTenant(tenant.id)">
-                      {{ tenant.name || tenant.code || tenant.id }}
-                    </li>
-                  }
+                <li nz-menu-item nzDisabled class="menu-caption">
+                  {{ userService.user()?.roleName || appService.t('nav.profile') }}
+                </li>
+                <li nz-menu-item (click)="go('/home')"><span nz-icon nzType="dashboard"></span>{{ appService.t('nav.workbench') }}</li>
+                <li nz-menu-item (click)="go('/profile')"><span nz-icon nzType="user"></span>{{ appService.t('nav.profile') }}</li>
+                <li nz-menu-item (click)="go('/profile/security')"><span nz-icon nzType="lock"></span>{{ appService.t('nav.security') }}</li>
+                <li nz-menu-item (click)="go('/notify')"><span nz-icon nzType="bell"></span>{{ appService.t('nav.notify') }}</li>
+                @if (userService.user()?.isSystemAdmin) {
+                  <li nz-menu-item (click)="go('/admin/settings/core')"><span nz-icon nzType="setting"></span>{{ appService.t('admin.settings') }}</li>
+                  <li nz-menu-item (click)="go('/admin/tools')"><span nz-icon nzType="tool"></span>{{ appService.t('admin.tools') }}</li>
                 }
                 <li nz-menu-divider></li>
-                <li nz-menu-item (click)="handleLogout()"><span nz-icon nzType="logout"></span>退出登录</li>
+                <li nz-menu-item (click)="handleLogout()"><span nz-icon nzType="logout"></span>{{ appService.t('nav.logout') }}</li>
               </ul>
             </nz-dropdown-menu>
           </div>
         </nz-header>
 
         <nz-content class="layout-content">
+          @if (bootError) {
+            <nz-alert nzType="error" [nzMessage]="bootError" nzShowIcon class="section-gap">
+              <button nz-button nzSize="small" type="button" (click)="bootstrap()">重试</button>
+            </nz-alert>
+          }
           @if (tabs.length > 1) {
             <div class="tab-strip">
               @for (t of tabs; track t.id) {
@@ -201,8 +255,13 @@ const TABS_KEY = 'cube.angular.tabs';
                   {{ t.title }}
                 </nz-tag>
               }
-              <button nz-button nzType="link" nzSize="small" (click)="closeOthers()">关闭其他</button>
-              <button nz-button nzType="link" nzSize="small" (click)="closeAll()">关闭全部</button>
+              <button nz-button nzType="text" nzSize="small" [nz-tooltip]="appService.t('tabs.refresh')" (click)="reloadTab()">
+                <span nz-icon nzType="reload"></span>
+              </button>
+              @if (tabs.length > 2) {
+                <button nz-button nzType="link" nzSize="small" (click)="closeOthers()">{{ appService.t('tabs.closeOthers') }}</button>
+                <button nz-button nzType="link" nzSize="small" (click)="closeAll()">{{ appService.t('tabs.closeAll') }}</button>
+              }
             </div>
           }
           <router-outlet />
@@ -212,8 +271,8 @@ const TABS_KEY = 'cube.angular.tabs';
 
     <app-menu-search #menuSearch [menus]="userService.menus()" (selected)="navigateTo($event)"></app-menu-search>
     <app-ai-assistant></app-ai-assistant>
-
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [
     `
       .brand {
@@ -244,34 +303,52 @@ const TABS_KEY = 'cube.angular.tabs';
         padding: 4px 12px 8px;
       }
       .app-header {
-        background: var(--cube-panel-bg);
+        background: var(--bg-header);
         padding: 0 16px;
+        height: var(--header-h);
+        line-height: var(--header-h);
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
+        border-bottom: 1px solid var(--border);
       }
       .header-left,
       .header-right {
         display: flex;
         align-items: center;
         gap: 8px;
+        min-width: 0;
+      }
+      .header-left {
+        flex: 1;
+        overflow: hidden;
+      }
+      .top-menu {
+        border-bottom: none;
+        line-height: var(--header-h);
+        flex: 1;
+        min-width: 0;
       }
       .header-action {
         display: flex;
         align-items: center;
         gap: 4px;
-        color: var(--cube-text);
+        color: var(--text-1);
       }
       .action-text {
         font-size: 13px;
+        max-width: 120px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .user-trigger {
         display: flex;
         align-items: center;
         gap: 8px;
         cursor: pointer;
-        color: var(--cube-text);
+        color: var(--text-1);
       }
       .user-name {
         max-width: 120px;
@@ -281,11 +358,11 @@ const TABS_KEY = 'cube.angular.tabs';
       }
       .menu-caption {
         cursor: default;
-        color: var(--cube-text-secondary);
+        color: var(--text-3);
         font-size: 12px;
       }
       .layout-content {
-        padding: 16px;
+        padding: var(--sp-4);
       }
       .tab-strip {
         display: flex;
@@ -316,16 +393,32 @@ export class LayoutComponent implements OnInit, OnDestroy {
   tabs: TabItem[] = [];
   activeTabId = '';
   breadcrumb: { id: number; title: string }[] = [];
+  openIds = new Set<number>();
+  savedLanguage = '';
+  bootError = '';
+  private lastHttpToast = 0;
+  private lastHttpStatus = 0;
 
   private autoCollapsed = false;
   private routeSub?: Subscription;
   private unauthorizedHandler = () => this.redirectToLogin();
+  private httpErrorHandler = (event: Event) => this.onHttpError(event);
 
   constructor(
     public appService: AppService,
     public userService: UserService,
+    private notify: NotifyService,
     private router: Router,
-  ) {}
+    private message: NzMessageService,
+  ) {
+    // 菜单异步加载（含切换语言后重新拉取）时补齐面包屑与标签页标题
+    effect(() => {
+      const menus = this.userService.menus();
+      if (!menus.length) return;
+      const path = this.router.url.split('?')[0].split('#')[0];
+      if (path) this.refreshMenuTitles(path);
+    });
+  }
 
   get avatarText(): string {
     return (this.userService.displayName() || 'U').charAt(0).toUpperCase();
@@ -335,69 +428,132 @@ export class LayoutComponent implements OnInit, OnDestroy {
     return this.appService.siteConfig()?.features?.menuSearch !== false;
   }
 
+  get languageLocked(): boolean {
+    return this.appService.siteConfig()?.language?.locked === true;
+  }
+
   get languageOptions() {
-    return this.appService.siteConfig()?.language?.options ?? [];
+    const list = this.appService.siteConfig()?.language?.options ?? [];
+    return list.length ? list.map((item) => ({ code: item.name, nativeName: item.nativeName || item.name, englishName: item.englishName || item.name })) : LANGUAGES.map((item) => ({ code: item.code, nativeName: item.nativeName, englishName: item.englishName }));
   }
 
   get languageLabel(): string {
-    const current = this.appService.language() || this.appService.siteConfig()?.language?.current || '';
-    const hit = this.languageOptions.find((item) => item.name === current);
-    return hit?.nativeName || current || '语言';
+    const current = this.appService.language();
+    const hit = this.languageOptions.find((item) => item.code === current);
+    return hit?.nativeName || current || this.appService.t('language.title');
   }
 
-  /** 后端菜单图标名（NG-ZORRO / FontAwesome）映射到已注册图标 */
-  menuIcon(icon?: string | null): string {
-    const name = (icon ?? '').trim().toLowerCase();
-    const map: Record<string, string> = {
-      user: 'user', users: 'team', userfilled: 'user', avatar: 'user',
-      menu: 'menu', timer: 'clock-circle', clock: 'clock-circle',
-      setting: 'setting', settings: 'setting', tools: 'tool', tool: 'tool',
-      databoard: 'dashboard', monitor: 'dashboard', odometer: 'dashboard', dashboard: 'dashboard',
-      homefilled: 'home', home: 'home', star: 'star', circleplus: 'plus',
-      operation: 'setting', document: 'file', files: 'folder', file: 'file',
-      appstore: 'appstore', globe: 'global', lock: 'lock', safetycertificate: 'safety-certificate',
-      'fa-user': 'user', 'fa-users': 'team', 'fa-cog': 'setting', 'fa-cogs': 'setting',
-      'fa-gear': 'setting', 'fa-gears': 'setting', 'fa-table': 'menu', 'fa-list': 'menu',
-      'fa-file': 'file', 'fa-folder': 'folder', 'fa-chart': 'dashboard',
-      'fa-bar-chart': 'dashboard', 'fa-line-chart': 'dashboard', 'fa-calendar': 'clock-circle',
-      'fa-clock': 'clock-circle', 'fa-book': 'file', 'fa-shield': 'safety-certificate',
-      'fa-lock': 'lock', 'fa-globe': 'global', 'fa-sitemap': 'menu', 'fa-database': 'setting',
-      'fa-envelope': 'file', 'fa-bell': 'bulb', 'fa-cube': 'appstore', 'fa-apps': 'appstore',
-    };
-    return map[name] || 'appstore';
+  get layoutMode(): LayoutMode {
+    return this.appService.layout();
   }
 
-  get tenants(): TenantItem[] {
+  get tenantOptions(): TenantItem[] {
     const user = this.userService.user();
-    if (!user?.enableTenant || !user.tenants?.length) return [];
-    return user.tenants;
+    if (!user?.enableTenant) return [];
+    const list = user.tenants?.length ? [...user.tenants] : [];
+    if (user.isSystemAdmin && !list.some((item) => item.id === 0)) list.unshift({ id: 0, name: this.appService.t('tenant.admin') });
+    return list;
+  }
+
+  get currentTenantLabel(): string {
+    const user = this.userService.user();
+    if (!user?.enableTenant) return '';
+    return user.tenantName || user.tenantCode || (user.tenantId ? `#${user.tenantId}` : this.appService.t('tenant.admin'));
   }
 
   /** 侧边栏菜单：按关键字过滤（保留祖先） */
   get displayMenus(): MenuItem[] {
-    return this.filterMenus(this.userService.menus(), this.menuKeyword);
+    return this.filterMenus(this.rootMenus, this.menuKeyword);
+  }
+
+  get rootMenus(): MenuItem[] {
+    // `~` 前缀为快捷入口菜单：不进侧栏/顶栏，只在菜单搜索的快捷入口出现
+    return filterVisibleMenus(this.userService.menus()).filter(
+      (item) => !(item.name ?? '').startsWith('~') && !(item.url ?? '').startsWith('~'),
+    );
+  }
+
+  /** 混合布局：当前根菜单的子菜单 */
+  get mixMenus(): MenuItem[] {
+    const url = this.router.url.split('?')[0];
+    const root = this.rootMenus.find((item) => findMenuChain([item], url).length > 0) ?? this.rootMenus[0];
+    return root ? (root.children?.length ? filterVisibleMenus(root.children) : [root]) : [];
   }
 
   ngOnInit() {
+    // 单点登录可能回跳到任意页面（含片段令牌），统一转到登录页消费回跳参数
+    if (typeof window !== 'undefined' && /[#?&](token|access_token|oauth_token)=/i.test(window.location.href)) {
+      const hash = window.location.hash || '';
+      void this.router.navigateByUrl('/login' + (window.location.search || '') + hash);
+      return;
+    }
+    this.savedLanguage = this.readSavedLanguage();
     this.tabs = this.loadTabs();
     this.syncTab();
     this.routeSub = this.router.events.subscribe((event) => {
       if (event instanceof NavigationEnd) this.syncTab();
     });
     void this.appService.fetchSiteConfig();
-    if (!this.userService.isLoggedIn()) {
-      this.userService.fetchUserInfo().then(() => {
-        if (this.userService.isLoggedIn()) void this.userService.fetchMenus();
-        else this.redirectToLogin();
-      }).catch(() => this.redirectToLogin());
-    }
+    this.bootstrap();
     this.syncResponsive();
     window.addEventListener('cube:unauthorized', this.unauthorizedHandler);
+    window.addEventListener('cube:http-error', this.httpErrorHandler);
+  }
+
+  /** 初始化用户与菜单；只有 401 才跳登录，网络/5xx 显示可重试提示而不是无限跳转 */
+  bootstrap() {
+    this.bootError = '';
+    if (this.userService.isLoggedIn()) {
+      this.startRealtime();
+      return;
+    }
+    this.userService.fetchUserInfo().then(() => {
+      if (this.userService.isLoggedIn()) {
+        void this.userService.fetchMenus();
+        this.startRealtime();
+      } else this.redirectToLogin();
+    }).catch((error) => {
+      const resolved = resolveError(error);
+      if (resolved.kind === 'unauthorized') this.redirectToLogin();
+      else this.bootError = resolved.message || '用户信息加载失败，请检查网络或后端服务';
+    });
   }
 
   ngOnDestroy() {
     this.routeSub?.unsubscribe();
     window.removeEventListener('cube:unauthorized', this.unauthorizedHandler);
+    window.removeEventListener('cube:http-error', this.httpErrorHandler);
+  }
+
+  /** 403/429/网络错误统一提示（401 由 unauthorized 事件跳登录） */
+  private onHttpError(event: Event) {
+    const detail = (event as CustomEvent).detail as
+      | { status?: number; isNetwork?: boolean; message?: string; description?: string; data?: { retryAfter?: number } }
+      | undefined;
+    if (!detail) return;
+    if (detail.isNetwork) {
+      this.message.error(this.appService.t('error.offline'));
+      return;
+    }
+    const status = Number(detail.status ?? 0);
+    // 同一状态 3 秒内只提示一次，避免并发请求刷屏
+    const now = Date.now();
+    if (status === this.lastHttpStatus && now - this.lastHttpToast < 3000) return;
+    this.lastHttpStatus = status;
+    this.lastHttpToast = now;
+    if (status === 403) this.message.error(this.appService.t('error.403'));
+    else if (status === 429) {
+      const retry = Number(detail.data?.retryAfter ?? 0);
+      this.message.warning(retry > 0 ? this.appService.t('error.retryAfter', retry) : this.appService.t('error.429'));
+    } else if (status >= 500) this.message.error(this.appService.t('error.500'));
+  }
+
+  /** 全局实时通知：铃铛与消息中心共用一条 SSE */
+  private startRealtime() {
+    void this.notify.startStream({
+      onNotification: () => undefined,
+      onCount: () => undefined,
+    });
   }
 
   @HostListener('window:resize')
@@ -430,6 +586,20 @@ export class LayoutComponent implements OnInit, OnDestroy {
     if (this.menuSearchEnabled) this.menuSearch?.open();
   }
 
+  onMenuClick() {
+    this.mobileOpen = false;
+  }
+
+  setLayout(mode: LayoutMode) {
+    this.appService.setLayout(mode);
+  }
+
+  setOpen(id: number, open: boolean) {
+    if (open) this.openIds.add(id);
+    else this.openIds.delete(id);
+    this.openIds = new Set(this.openIds);
+  }
+
   syncTab() {
     const url = this.router.url.split('#')[0];
     const path = url.split('?')[0];
@@ -440,14 +610,41 @@ export class LayoutComponent implements OnInit, OnDestroy {
     if (existing && tab.title === path) tab.title = existing.title;
     this.tabs = openTab(this.tabs, tab);
     this.activeTabId = tab.id;
-    this.breadcrumb = findMenuChain(this.userService.menus(), path).map((node) => ({ id: node.id, title: node.title }));
+    this.refreshMenuTitles(path);
     this.saveTabs();
   }
 
+  /** 用菜单树补齐面包屑、展开项与标签页标题（菜单异步加载或切换语言后重新调用） */
+  private refreshMenuTitles(path: string) {
+    const chain = findMenuChain(this.userService.menus(), path);
+    this.breadcrumb = chain.map((node) => ({ id: node.id, title: node.title }));
+    for (const node of chain) this.openIds.add(node.id);
+    this.openIds = new Set(this.openIds);
+    if (!this.userService.menus().length) return;
+    let changed = false;
+    const tabs = this.tabs.map((item) => {
+      const title = this.resolveTitle(item.id);
+      if (!title || title === item.title) return item;
+      changed = true;
+      return { ...item, title };
+    });
+    if (changed) {
+      this.tabs = tabs;
+      this.saveTabs();
+    }
+  }
+
   private resolveTitle(path: string): string {
-    if (path === '/home') return '首页';
-    if (path === '/profile') return '个人资料';
-    if (path === '/profile/security') return '安全设置';
+    const fixed: Record<string, string> = {
+      '/home': this.appService.t('nav.home'),
+      '/profile': this.appService.t('nav.profile'),
+      '/profile/security': this.appService.t('nav.security'),
+      '/notify': this.appService.t('nav.notify'),
+      '/admin/settings/core': this.appService.t('admin.settings'),
+      '/admin/files': this.appService.t('admin.files'),
+      '/admin/tools': this.appService.t('admin.tools'),
+    };
+    if (fixed[path]) return fixed[path];
     const chain = findMenuChain(this.userService.menus(), path);
     return chain.length ? chain[chain.length - 1].title : path;
   }
@@ -483,11 +680,18 @@ export class LayoutComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** 刷新当前标签：绕开当前路由再回来，触发组件重建 */
+  reloadTab() {
+    const url = this.router.url;
+    const path = url.split('?')[0];
+    void this.router.navigateByUrl('/home', { skipLocationChange: true }).then(() => this.router.navigateByUrl(url || path));
+  }
+
   navigateTo(url?: string) {
     this.mobileOpen = false;
     this.menuKeyword = '';
     if (url) {
-      if (/^https?:/i.test(url)) window.open(url, '_blank');
+      if (isExternalMenuUrl(url)) window.open(url, '_blank', 'noopener');
       else void this.router.navigateByUrl(url);
     }
   }
@@ -497,11 +701,16 @@ export class LayoutComponent implements OnInit, OnDestroy {
   }
 
   changeLanguage(language: string) {
+    this.savedLanguage = language;
     this.appService.setLanguage(language);
   }
 
   async switchTenant(tenantId: number) {
-    await this.userService.switchTenant(tenantId);
+    try {
+      await this.userService.switchTenant(tenantId);
+    } catch (error) {
+      console.error(error);
+    }
   }
 
   async handleLogout() {
@@ -511,32 +720,44 @@ export class LayoutComponent implements OnInit, OnDestroy {
     await this.router.navigate(['/login']);
   }
 
-  /** 标签页跨刷新恢复（按浏览器本地存储） */
+  /** 标签页跨刷新恢复（sessionStorage：关闭浏览器即清空） */
   private loadTabs(): TabItem[] {
     try {
-      const raw = localStorage.getItem(TABS_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw) as TabItem[];
-      if (!Array.isArray(parsed)) return [];
-      return parsed
-        .filter((item) => item && typeof item.id === 'string' && typeof item.path === 'string' && typeof item.fullPath === 'string')
-        .map((item) => ({
-          id: item.id,
-          path: item.path,
-          fullPath: item.fullPath,
-          title: item.title || item.path,
-          closable: item.closable !== false,
-        }));
+      const raw = sessionStorage.getItem(TABS_KEY);
+      const parsed = raw ? (JSON.parse(raw) as TabItem[]) : [];
+      const list = Array.isArray(parsed)
+        ? parsed
+            .filter((item) => item && typeof item.id === 'string' && typeof item.path === 'string' && typeof item.fullPath === 'string')
+            .map((item) => ({
+              id: item.id,
+              path: item.path,
+              fullPath: item.fullPath,
+              title: item.title || item.path,
+              closable: item.closable !== false,
+            }))
+        : [];
+      if (!list.some((item) => item.path === '/home')) {
+        list.unshift({ id: '/home', path: '/home', fullPath: '/home', title: this.appService.t('nav.home'), closable: false });
+      }
+      return list;
     } catch {
-      return [];
+      return [{ id: '/home', path: '/home', fullPath: '/home', title: this.appService.t('nav.home'), closable: false }];
     }
   }
 
   private saveTabs(): void {
     try {
-      localStorage.setItem(TABS_KEY, JSON.stringify(this.tabs));
+      sessionStorage.setItem(TABS_KEY, JSON.stringify(this.tabs));
     } catch {
       /* 隐私模式忽略 */
+    }
+  }
+
+  private readSavedLanguage(): string {
+    try {
+      return localStorage.getItem('cube.angular.lang') ?? '';
+    } catch {
+      return '';
     }
   }
 

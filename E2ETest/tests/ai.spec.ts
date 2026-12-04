@@ -4,9 +4,9 @@ import { apiLogin, login, setAiSwitch } from './helpers';
 test.describe('AI 助手', () => {
   let restore: (() => Promise<void>) | undefined;
 
-  test.beforeAll(async () => {
+  test.beforeAll(async ({ baseURL }) => {
     // beforeAll 的 request fixture 不能复用到 afterAll，这里单独创建上下文
-    const context = await request.newContext({ baseURL: 'http://localhost:7126' });
+    const context = await request.newContext({ baseURL });
     const token = await apiLogin(context);
     const state = await setAiSwitch(context, token, true);
     restore = state.restore;
@@ -34,7 +34,7 @@ test.describe('AI 助手', () => {
         { type: 'content_delta', content: '**分析完成**，已为你填表。' },
         { type: 'tool_call_start', toolCallId: 't1', name: 'get_data_context' },
         { type: 'tool_call_done', toolCallId: 't1', name: 'get_data_context' },
-        { type: 'tool_call_done', toolCallId: 't2', name: 'fill_form', result: '{"kind":"fill_form","values":{"ShortText":"AI填写"}}' },
+        { type: 'tool_call_done', toolCallId: 't2', name: 'fill_form', result: '{"kind":"fill_form","values":{"Name":"AI填写"}}' },
       ];
       route.fulfill({
         status: 200,
@@ -43,8 +43,8 @@ test.describe('AI 助手', () => {
       });
     });
 
-    await page.goto('/Test/TestField');
-    await expect(page.locator('th', { hasText: '短文本' })).toBeVisible({ timeout: 30_000 });
+    await page.goto('/Admin/User');
+    await expect(page.locator('th', { hasText: '名称' })).toBeVisible({ timeout: 30_000 });
     await page.locator('.ai-fab').click();
     await page.getByPlaceholder('输入问题，回车发送').fill('请分析并填表');
     await page.keyboard.press('Enter');
@@ -52,6 +52,6 @@ test.describe('AI 助手', () => {
     await expect(page.locator('.ai-assistant-msg .ai-md')).toContainText('分析完成', { timeout: 20_000 });
     await expect(page.locator('.ai-tool-done', { hasText: 'get_data_context' })).toBeVisible();
     await expect(page.locator('.ant-modal-title')).toContainText('新增');
-    await expect(page.getByPlaceholder('请输入短文本')).toHaveValue('AI填写');
+    await expect(page.getByPlaceholder('请输入名称')).toHaveValue('AI填写');
   });
 });
