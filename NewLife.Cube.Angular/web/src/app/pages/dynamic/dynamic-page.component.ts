@@ -1129,15 +1129,18 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   }
 
   private groupFields(fields: DataField[]): FieldGroup[] {
-    if (!fields.some((field) => !!field.category)) return [{ title: '', titleKey: 'form.sectionBasic', fields }];
+    if (!fields.some((field) => !!field.category?.trim())) return [{ title: '', titleKey: 'form.sectionBasic', fields }];
     const groups: FieldGroup[] = [];
     for (const field of fields) {
-      const title = field.category || '';
+      const title = field.category?.trim() || '';
       const titleKey = title ? undefined : 'form.sectionOther';
       let group = groups.find((item) => item.title === title && item.titleKey === titleKey);
       if (!group) groups.push(group = { title, titleKey, fields: [] });
       group.fields.push(field);
     }
+    // 未分类字段归入默认组并置首
+    const index = groups.findIndex((item) => !item.title);
+    if (index > 0) groups.unshift(...groups.splice(index, 1));
     return groups;
   }
 
