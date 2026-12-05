@@ -25,6 +25,7 @@ import { NzEmptyModule } from 'ng-zorro-antd/empty';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzGridModule } from 'ng-zorro-antd/grid';
 import { NzIconModule } from 'ng-zorro-antd/icon';
+import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzPopconfirmModule } from 'ng-zorro-antd/popconfirm';
 import { NzSpaceModule } from 'ng-zorro-antd/space';
@@ -61,13 +62,22 @@ import { PrefsService } from '../../services/prefs.service';
 import { AiService } from '../../services/ai.service';
 import { DirtyStateService } from '../../services/dirty-state.service';
 import { FieldInputComponent } from '../../components/field-input.component';
+import { UserSearchSelectComponent } from '../../components/user-search-select.component';
 import { ColumnSettingComponent } from '../../components/column-setting.component';
 import { TableCellComponent } from '../../components/table-cell.component';
 import { CronJobComponent } from '../cube/cron-job.component';
 import { WidgetComponent } from '../cube/widget.component';
 import { applyColumnPrefs, defaultColumnPrefs, type ColumnPrefs } from '../../utils/columns';
 import { buildTreeRows, detectTreeField } from '../../utils/tree';
-import { buildSearchParams, isKeywordField, isRangeField } from '../../utils/search';
+import {
+  buildSearchParams,
+  conditionFieldsOf,
+  findKeywordField,
+  isKeywordField,
+  isRangeField,
+  isUserField,
+  mapQueryParamsToSearchValues,
+} from '../../utils/search';
 import { formatFieldValue, rowKeyOf } from '../../utils/format';
 import { mergeAiFillValues } from '../../utils/ai';
 import { resolveError } from '../../utils/http';
@@ -150,6 +160,7 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
     NzFormModule,
     NzGridModule,
     NzIconModule,
+    NzInputModule,
     NzModalModule,
     NzPopconfirmModule,
     NzSpaceModule,
@@ -158,6 +169,7 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
     NzTagModule,
     NzTooltipModule,
     FieldInputComponent,
+    UserSearchSelectComponent,
     ColumnSettingComponent,
     TableCellComponent,
     CronJobComponent,
@@ -216,6 +228,9 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                       <app-field-input [field]="rangeEndField(field)" [value]="searchForm[rangeEndName(field)]" mode="search"
                         (valueChange)="searchForm[rangeEndName(field)] = $event"></app-field-input>
                     </div>
+                  } @else if (isUser(field)) {
+                    <app-user-search-select [value]="searchForm[field.name]"
+                      (valueChange)="onSearchValueChange(field, $event)"></app-user-search-select>
                   } @else {
                     <app-field-input [field]="field" [value]="searchForm[field.name]" mode="search"
                       (valueChange)="onSearchValueChange(field, $event)"></app-field-input>
@@ -225,10 +240,17 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
             }
             <nz-form-item>
               <nz-space>
+                @if (keywordSearchField; as keyword) {
+                  <input *nzSpaceItem nz-input class="keyword-input"
+                    [value]="searchForm[keyword.name] ?? ''"
+                    [placeholder]="keywordPlaceholder"
+                    (input)="onKeywordInput(keyword, $event)"
+                    (keydown.enter)="onKeywordEnter($event)" />
+                }
                 <button *nzSpaceItem nz-button nzType="primary" type="submit">
                   <span nz-icon nzType="search"></span>{{ 'common.search' | t }}</button>
                 <button *nzSpaceItem nz-button type="button" (click)="handleReset()">{{ 'common.reset' | t }}</button>
-                @if (searchFields.length > searchCollapseAt) {
+                @if (canExpandSearch) {
                   <button *nzSpaceItem nz-button type="button" nzType="link" (click)="searchExpanded = !searchExpanded">
                     {{ searchExpanded ? ('ai.collapse' | t) : ('list.searchMore' | t) }}
                   </button>
@@ -610,6 +632,15 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
       .range-sep {
         color: var(--text-3);
       }
+      .keyword-input {
+        width: 220px;
+        min-width: 160px;
+      }
+      @media (max-width: 640px) {
+        .keyword-input {
+          width: 100%;
+        }
+      }
       .hidden-input {
         display: none;
       }
@@ -856,9 +887,29 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     return IMPORT_ACCEPT.join(' / ');
   }
 
+  /** 关键字查询项：单独放在动作区、紧邻搜索按钮，不参与条件折叠 */
+  get keywordSearchField(): DataField | undefined {
+    return findKeywordField(this.searchFields);
+  }
+
+  /** 普通条件字段（不含关键字） */
+  get conditionSearchFields(): DataField[] {
+    return conditionFieldsOf(this.searchFields);
+  }
+
   get visibleSearchFields(): DataField[] {
-    if (this.searchExpanded || this.searchFields.length <= this.searchCollapseAt) return this.searchFields;
-    return this.searchFields.slice(0, this.searchCollapseAt);
+    const fields = this.conditionSearchFields;
+    if (this.searchExpanded || fields.length <= this.searchCollapseAt) return fields;
+    return fields.slice(0, this.searchCollapseAt);
+  }
+
+  get canExpandSearch(): boolean {
+    return this.conditionSearchFields.length > this.searchCollapseAt;
+  }
+
+  get keywordPlaceholder(): string {
+    const field = this.keywordSearchField;
+    return this.t('form.inputPrefix', field?.displayName || this.t('common.keyword'));
   }
 
   get fieldErrorCount(): number {
@@ -888,6 +939,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   }
 
   private routeSub?: Subscription;
+  private queryAppliedFor = '';
   private unregisterFill?: () => void;
   private languageHandler = () => {
     if (this.specialPage) return;
@@ -923,6 +975,8 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
       this.typePath = '/' + segments.map((s) => s.path).join('/');
       this.degrade = null;
       this.pageIndex = 1;
+      this.searchForm = {};
+      this.searchExpanded = false;
       this.checkedIds.clear();
       this.specialPage = detectSpecialPage(this.typePath);
       if (this.specialPage) {
@@ -1071,6 +1125,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     this.entity = data.entity ?? {};
     this.allListFields = applyFieldPreset(data.list ?? [], preset?.list);
     this.searchFields = this.applySearchPreset(data.search ?? [], preset);
+    this.applyQuerySearchValues();
     this.addFields = applyFieldPreset(data.addForm ?? [], preset?.form);
     this.editFields = applyFieldPreset(data.editForm ?? [], preset?.form);
     this.detailFields = applyFieldPreset(data.detail ?? [], preset?.form);
@@ -1104,6 +1159,16 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     if (this.configMode) {
       this.formGroups = this.groupFields(this.editFields);
     }
+  }
+
+  /** 首次加载某页面时把 URL 查询参数回填到搜索表单（如工作台跳转带 userId/dtStart） */
+  private applyQuerySearchValues() {
+    if (this.queryAppliedFor === this.typePath) return;
+    this.queryAppliedFor = this.typePath;
+    const query = this.route.snapshot.queryParams as Record<string, unknown>;
+    if (!query || !Object.keys(query).length) return;
+    const values = mapQueryParamsToSearchValues(this.searchFields, query);
+    if (Object.keys(values).length) this.searchForm = { ...this.searchForm, ...values };
   }
 
   /** preset.search 支持 remove/append */
@@ -1451,6 +1516,20 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
 
   isRange(field: DataField): boolean {
     return isRangeField(field);
+  }
+
+  isUser(field: DataField): boolean {
+    return isUserField(field);
+  }
+
+  onKeywordInput(field: DataField, event: Event) {
+    this.searchForm[field.name] = (event.target as HTMLInputElement).value;
+  }
+
+  onKeywordEnter(event: Event) {
+    // 阻止表单默认提交，统一走 handleSearch，避免回车触发两次查询
+    event.preventDefault();
+    this.handleSearch();
   }
 
   rangeStartField(field: DataField): DataField {

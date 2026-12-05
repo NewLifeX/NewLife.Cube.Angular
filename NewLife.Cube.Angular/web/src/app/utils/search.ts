@@ -22,6 +22,66 @@ export function isRangeField(field: DataField): field is DataField & { end: stri
   return field.kind === 'range' && !!field.end;
 }
 
+/** 是否用户关联字段（大基数关联，走远程模糊选择并提交用户编号） */
+export function isUserField(field: DataField): boolean {
+  return (field.itemType ?? '').toLowerCase() === 'user';
+}
+
+/** 取关键字查询项；关键字单独放在动作区，不参与普通条件折叠 */
+export function findKeywordField(fields: DataField[]): DataField | undefined {
+  return fields.find((field) => isKeywordField(field));
+}
+
+/** 普通条件字段：排除关键字查询项 */
+export function conditionFieldsOf(fields: DataField[]): DataField[] {
+  return fields.filter((field) => !isKeywordField(field));
+}
+
+/** 数值类型名（小写），URL 查询串回填时还原为数字 */
+const NUMERIC_TYPE_NAMES = new Set([
+  'int16', 'int32', 'int64', 'uint16', 'uint32', 'uint64', 'byte', 'sbyte', 'single', 'double', 'decimal',
+]);
+
+/**
+ * URL 查询参数回填为搜索表单值。
+ *
+ * 关键字、用户编号、区间起止等参数名与字段名大小写不敏感匹配；
+ * 用户字段与数值字段还原为数字，其余保持 URL 原始值。
+ */
+export function mapQueryParamsToSearchValues(
+  fields: DataField[],
+  query: Record<string, unknown>,
+): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  const lower = new Map(Object.entries(query).map(([key, value]) => [key.toLowerCase(), value]));
+  const pick = (name: string) => {
+    const value = lower.get(name.toLowerCase());
+    return Array.isArray(value) ? value[0] : value;
+  };
+
+  for (const field of fields) {
+    if (isRangeField(field)) {
+      const start = pick(field.name);
+      if (!isEmptySearchValue(start)) values[field.name] = coerceQueryValue(field, start);
+      const end = pick(field.end);
+      if (!isEmptySearchValue(end)) values[field.end] = coerceQueryValue(field, end);
+      continue;
+    }
+    const value = pick(field.name);
+    if (!isEmptySearchValue(value)) values[field.name] = coerceQueryValue(field, value);
+  }
+  return values;
+}
+
+/** URL 查询值按字段类型还原：用户编号与数值字段转数字 */
+export function coerceQueryValue(field: DataField, value: unknown): unknown {
+  if (isUserField(field) || NUMERIC_TYPE_NAMES.has((field.typeName ?? '').toLowerCase())) {
+    const number = Number(value);
+    if (Number.isFinite(number)) return number;
+  }
+  return value;
+}
+
 /** 值是否为空 */
 export function isEmptySearchValue(value: unknown): boolean {
   if (value === null || value === undefined) return true;

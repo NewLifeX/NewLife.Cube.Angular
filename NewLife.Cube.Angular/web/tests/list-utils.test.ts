@@ -4,10 +4,18 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { DataField, MenuItem } from '@newlifex/cube';
+import { resolveWidget, type DataField, type MenuItem } from '@newlifex/cube';
 import { applyColumnPrefs, buildColumnPrefs, defaultColumnPrefs } from '../src/app/utils/columns.ts';
 import { buildTreeRows, detectTreeField } from '../src/app/utils/tree.ts';
-import { buildSearchParams, isKeywordField, isRangeField } from '../src/app/utils/search.ts';
+import {
+  buildSearchParams,
+  conditionFieldsOf,
+  findKeywordField,
+  isKeywordField,
+  isRangeField,
+  isUserField,
+  mapQueryParamsToSearchValues,
+} from '../src/app/utils/search.ts';
 import { findMenuChain, flattenMenus, searchMenus } from '../src/app/utils/menu-search.ts';
 
 const fields: DataField[] = [
@@ -92,6 +100,55 @@ describe('搜索参数', () => {
     assert.equal(isKeywordField({ name: 'Q' }), true);
     assert.equal(isRangeField({ name: 'a', kind: 'range' }), false);
     assert.equal(isRangeField({ name: 'a', kind: 'range', end: 'b' }), true);
+  });
+
+  it('关键字从普通条件中取出，仍按字段名提交', () => {
+    const search = [
+      { name: 'Category', typeName: 'String', dataSource: { A: 'A' } } as DataField,
+      { name: 'q', kind: 'keyword', displayName: '关键字' } as DataField,
+      { name: 'dtStart', kind: 'range', end: 'dtEnd' } as DataField,
+    ];
+    assert.equal(findKeywordField(search)?.name, 'q');
+    assert.deepEqual(conditionFieldsOf(search).map((field) => field.name), ['Category', 'dtStart']);
+    assert.deepEqual(buildSearchParams(search, { Category: 'A', q: ' abc ' }), { Category: 'A', q: 'abc' });
+    // 只有关键字项时，条件列表为空但关键字仍能被识别（动作区照常渲染）
+    assert.equal(conditionFieldsOf([{ name: 'q', kind: 'keyword' }]).length, 0);
+  });
+
+  it('识别 itemType=user 的大基数关联字段', () => {
+    assert.equal(isUserField({ name: 'UserId', typeName: 'Int32', itemType: 'user' }), true);
+    assert.equal(isUserField({ name: 'UserId', typeName: 'Int32', itemType: 'User' }), true);
+    assert.equal(isUserField({ name: 'UserId', typeName: 'Int32' }), false);
+    assert.deepEqual(buildSearchParams([{ name: 'UserId', typeName: 'Int32', itemType: 'user' }], { UserId: 3 }), {
+      UserId: 3,
+    });
+  });
+
+  it('字符串数据源字段渲染下拉而不是文本输入', () => {
+    const category: DataField = { name: 'Category', typeName: 'String', dataSource: { A: '类别A' } };
+    assert.equal(resolveWidget(category).widget, 'select');
+  });
+
+  it('URL 查询参数回填用户编号与区间，并保持字段名', () => {
+    const search = [
+      { name: 'q', kind: 'keyword' } as DataField,
+      { name: 'UserId', typeName: 'Int32', itemType: 'user' } as DataField,
+      { name: 'dtStart', typeName: 'DateTime', kind: 'range', end: 'dtEnd' } as DataField,
+    ];
+    const values = mapQueryParamsToSearchValues(search, {
+      q: 'admin',
+      userid: '3',
+      DTSTART: '2026-01-01',
+      dtEnd: '2026-01-31',
+    });
+    assert.deepEqual(values, {
+      q: 'admin',
+      UserId: 3,
+      dtStart: '2026-01-01',
+      dtEnd: '2026-01-31',
+    });
+    // 没有匹配的查询参数时返回空对象，不污染搜索表单
+    assert.deepEqual(mapQueryParamsToSearchValues(search, { pageIndex: '1', sort: 'Id' }), {});
   });
 });
 
