@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import type { MenuItem } from '@newlifex/cube';
-import { flattenMenus, searchMenus, type FlatMenuItem, type MenuSearchResult } from '../utils/menu-search';
+import { flattenMenus, isSearchableMenu, searchMenus, type FlatMenuItem, type MenuSearchResult } from '../utils/menu-search';
 import { AppService } from '../services/app.service';
 import { TranslatePipe } from '../utils/translate.pipe';
 
@@ -120,9 +120,11 @@ export class MenuSearchComponent {
 
   constructor(public appService: AppService) {}
 
-  /** 快捷入口：名称或地址以 ~ 开头的隐藏菜单 */
+  /** 快捷入口：名称或地址以 ~ 开头且参与搜索的隐藏菜单 */
   get quickLinks(): FlatMenuItem[] {
-    return flattenMenus(this.menus).filter((item) => item.url && (item.name.startsWith('~') || item.url.startsWith('~')));
+    return flattenMenus(this.menus).filter(
+      (item) => isSearchableMenu(item) && (item.name.startsWith('~') || item.url.startsWith('~')),
+    );
   }
 
   open() {
