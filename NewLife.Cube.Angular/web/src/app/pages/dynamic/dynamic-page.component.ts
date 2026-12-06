@@ -545,21 +545,26 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
     <!-- 详情 -->
     <nz-modal [(nzVisible)]="detailVisible" [nzTitle]="'ai.ctxDetail' | t" [nzWidth]="720" [nzFooter]="null" (nzOnCancel)="closeDetail()">
       <ng-container *nzModalContent>
-        <nz-descriptions nzBordered [nzColumn]="1">
-          @for (field of detailFields; track field.name) {
-            <nz-descriptions-item [nzTitle]="field.displayName || field.name">
-              @if (detailKind(field) === 'markdown') {
-                <div class="ai-md" [innerHTML]="detailHtml(field)"></div>
-              } @else if (detailKind(field) === 'html') {
-                <div [innerHTML]="detailHtml(field)"></div>
-              } @else if (detailKind(field) === 'image' && detailImage(field)) {
-                <img class="detail-image" [src]="detailImage(field)" [alt]="field.displayName || field.name" />
-              } @else {
-                {{ detailText(field) || '-' }}
-              }
-            </nz-descriptions-item>
+        @for (group of detailGroups; track group.title) {
+          @if (detailGroups.length > 1) {
+            <div class="form-group-title">{{ group.titleKey ? (group.titleKey | t) : group.title }}</div>
           }
-        </nz-descriptions>
+          <nz-descriptions nzBordered [nzColumn]="1">
+            @for (field of group.fields; track field.name) {
+              <nz-descriptions-item [nzTitle]="field.displayName || field.name">
+                @if (detailKind(field) === 'markdown') {
+                  <div class="ai-md" [innerHTML]="detailHtml(field)"></div>
+                } @else if (detailKind(field) === 'html') {
+                  <div [innerHTML]="detailHtml(field)"></div>
+                } @else if (detailKind(field) === 'image' && detailImage(field)) {
+                  <img class="detail-image" [src]="detailImage(field)" [alt]="field.displayName || field.name" />
+                } @else {
+                  {{ detailText(field) || '-' }}
+                }
+              </nz-descriptions-item>
+            }
+          </nz-descriptions>
+        }
       </ng-container>
     </nz-modal>
 
@@ -796,6 +801,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   addFields: DataField[] = [];
   editFields: DataField[] = [];
   detailFields: DataField[] = [];
+  detailGroups: FieldGroup[] = [];
   formGroups: FieldGroup[] = [];
   columnPrefs: ColumnPrefs = { hidden: [], order: [], fixed: {} };
 
@@ -1129,6 +1135,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     this.addFields = applyFieldPreset(data.addForm ?? [], preset?.form);
     this.editFields = applyFieldPreset(data.editForm ?? [], preset?.form);
     this.detailFields = applyFieldPreset(data.detail ?? [], preset?.form);
+    this.detailGroups = this.groupFields(this.detailFields);
     this.toolbarItems = data.toolbar ?? [];
     this.customToolbar = this.toolbarItems.filter((item) => !(item.include ?? []).includes('keys'));
     this.customBatch = this.toolbarItems.filter((item) => (item.include ?? []).includes('keys'));
