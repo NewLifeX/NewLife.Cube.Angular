@@ -39,6 +39,7 @@ import { findMenuChain } from '../utils/menu-search';
 import { filterVisibleMenus, isExternalMenuUrl } from '../utils/menu-icon';
 import { LANGUAGES } from '../utils/i18n';
 import { resolveError } from '../utils/http';
+import { tenantErrorMessage } from '../utils/tenant';
 import { TranslatePipe } from '../utils/translate.pipe';
 
 const TABS_KEY = 'cube.angular.tabs';
@@ -158,7 +159,7 @@ const TABS_KEY = 'cube.angular.tabs';
             <app-notify-bell></app-notify-bell>
 
             @if (tenantOptions.length) {
-              <a nz-dropdown [nzDropdownMenu]="tenantMenu" nzTrigger="click" class="header-action" [nz-tooltip]="appService.t('tenant.switch')">
+              <a nz-dropdown [nzDropdownMenu]="tenantMenu" nzTrigger="click" class="header-action" data-testid="tenant-switch" [nz-tooltip]="appService.t('tenant.switch')">
                 <span nz-icon nzType="shop"></span>
                 <span class="action-text">{{ currentTenantLabel }}</span>
               </a>
@@ -166,13 +167,13 @@ const TABS_KEY = 'cube.angular.tabs';
                 <ul nz-menu>
                   <li nz-menu-item nzDisabled class="menu-caption">{{ 'tenant.currentColon' | t }}{{ currentTenantLabel }}</li>
                   @for (tenant of tenantOptions; track tenant.id) {
-                    <li nz-menu-item [nzSelected]="userService.user()?.tenantId === tenant.id" (click)="switchTenant(tenant.id)">
+                    <li nz-menu-item [nzSelected]="userService.user()?.tenantId === tenant.id" [attr.data-testid]="'tenant-option-' + tenant.id" (click)="switchTenant(tenant.id)">
                       {{ tenant.name || tenant.code || tenant.id }}
                     </li>
                   }
                   @if (userService.user()?.isSystemAdmin) {
                     <li nz-menu-divider></li>
-                    <li nz-menu-item (click)="switchTenant(0)">{{ appService.t('tenant.admin') }}</li>
+                    <li nz-menu-item data-testid="tenant-admin-option" (click)="switchTenant(0)">{{ appService.t('tenant.admin') }}</li>
                   }
                 </ul>
               </nz-dropdown-menu>
@@ -225,6 +226,9 @@ const TABS_KEY = 'cube.angular.tabs';
                   {{ userService.user()?.roleName || appService.t('nav.profile') }}
                 </li>
                 <li nz-menu-item (click)="go('/home')"><span nz-icon nzType="dashboard"></span>{{ appService.t('nav.workbench') }}</li>
+                @if (userService.user()?.enableTenant) {
+                  <li nz-menu-item (click)="go('/profile/tenants')"><span nz-icon nzType="shop"></span>{{ appService.t('tenant.myTenants') }}</li>
+                }
                 <li nz-menu-item (click)="go('/profile')"><span nz-icon nzType="user"></span>{{ appService.t('nav.profile') }}</li>
                 <li nz-menu-item (click)="go('/profile/security')"><span nz-icon nzType="lock"></span>{{ appService.t('nav.security') }}</li>
                 <li nz-menu-item (click)="go('/notify')"><span nz-icon nzType="bell"></span>{{ appService.t('nav.notify') }}</li>
@@ -641,6 +645,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
       '/home': this.appService.t('nav.home'),
       '/profile': this.appService.t('nav.profile'),
       '/profile/security': this.appService.t('nav.security'),
+      '/profile/tenants': this.appService.t('tenant.myTenants'),
       '/notify': this.appService.t('nav.notify'),
       '/admin/settings/core': this.appService.t('admin.settings'),
       '/admin/files': this.appService.t('admin.files'),
@@ -712,6 +717,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
       await this.userService.switchTenant(tenantId);
     } catch (error) {
       console.error(error);
+      this.message.error(tenantErrorMessage(error, this.appService.t('tenant.switchFailed')));
     }
   }
 

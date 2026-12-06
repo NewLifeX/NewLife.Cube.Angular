@@ -1,13 +1,16 @@
-import { clearPageMetaCache, findMenu, getMenuPermission as resolveMenuPermission, parsePermissionString } from '@newlifex/cube';
+import { clearPageMetaCache, createApiClient, createRequest, findMenu, getMenuPermission as resolveMenuPermission, parsePermissionString } from '@newlifex/cube';
 import { Injectable, signal, computed } from '@angular/core';
 import type { LoginResult, MenuItem, PasswordLoginOptions, UserInfo } from '@newlifex/cube';
-import { ApiService } from './api.service';
+import { ApiService, UNAUTHORIZED_EVENT } from './api.service';
 import { PrefsService } from './prefs.service';
+import { languageHeaders, saveTenant, tenantHeaders } from '../utils/auth';
+import { buildSwitchTenantRequest, normalizeTenantResult, type TenantMembershipResult } from '../utils/tenant';
 
 @Injectable({ providedIn: 'root' })
 export class UserService {
   private _user = signal<UserInfo | null>(null);
   private _menus = signal<MenuItem[]>([]);
+  private readonly request: ReturnType<typeof createRequest>;
 
   readonly user = this._user.asReadonly();
   readonly menus = this._menus.asReadonly();
@@ -17,7 +20,19 @@ export class UserService {
   constructor(
     private api: ApiService,
     private prefs: PrefsService,
-  ) {}
+  ) {
+    // 租户接口使用独立请求客户端：不注册 onResponseError，避免页面/顶栏与全局 cube:http-error
+    // 重复提示；HTTP 400/403/5xx/网络错误统一由租户调用点按真实响应消息提示。
+    const client = createApiClient({
+      baseURL: '',
+      tokenManager: this.api.api.tokenManager,
+      additionalRequestHeaders: () => ({ ...languageHeaders(), ...tenantHeaders() }),
+      onUnauthorized: () => {
+        if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT));
+      },
+    });
+    this.request = createRequest(client);
+  }
 
   /** 保存登录令牌（所有登录分支共用） */
   saveToken(result: LoginResult | null | undefined): boolean {
@@ -72,10 +87,24 @@ export class UserService {
     if (res.data) this._menus.set(res.data);
   }
 
-  /** 切换租户，成功后整页刷新以重新拉取菜单与数据 */
+  /** 读取当前用户的全部租户成员关系（含停用关系与停用租户） */
+  async fetchTenants(): Promise<TenantMembershipResult> {
+    const res = await this.request<TenantMembershipResult>({ url: '/Auth/Tenants', method: 'get' });
+    return normalizeTenantResult(res.data);
+  }
+
+  /**
+   * 切换租户，成功后整页刷新以重新拉取菜单与数据。
+   *
+   * 已安装的共享包仍把 tenantId 放在 JSON 请求体中，而后端 [ApiController] 的简单参数
+   * 按查询字符串绑定；这里直连请求层按真实契约下发，并清空登录时保存的旧租户头。
+   */
   async switchTenant(tenantId: number) {
-    const res = await this.api.user.switchTenant(tenantId);
+    const config = buildSwitchTenantRequest(tenantId);
+    const res = await this.request<boolean>({ url: '/Auth/SwitchTenant', method: 'post', ...config });
     if (res.code === 0) {
+      // 新租户已写入 HttpOnly Cookie；清掉旧租户编码，避免后续请求的 X-Tenant 覆盖 Cookie
+      saveTenant('');
       clearPageMetaCache();
       this.prefs.clear();
       window.location.reload();

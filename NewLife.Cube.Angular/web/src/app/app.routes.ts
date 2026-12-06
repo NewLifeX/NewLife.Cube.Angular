@@ -50,6 +50,11 @@ export const routes: Routes = [
         data: { title: '安全设置' },
       },
       {
+        path: 'profile/tenants',
+        loadComponent: () => import('./pages/account/profile-tenants.component').then(m => m.ProfileTenantsComponent),
+        data: { title: '我的租户' },
+      },
+      {
         path: 'admin/role/:id/permission',
         loadComponent: () => import('./pages/admin/permission.component').then(m => m.PermissionComponent),
         data: { title: '角色权限' },

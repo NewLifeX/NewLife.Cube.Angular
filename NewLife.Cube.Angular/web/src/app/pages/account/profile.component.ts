@@ -13,6 +13,7 @@ import { NzAvatarModule } from 'ng-zorro-antd/avatar';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzGridModule } from 'ng-zorro-antd/grid';
 import { NzSpinModule } from 'ng-zorro-antd/spin';
+import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import type { UserInfo } from '@newlifex/cube';
 import { ApiService } from '../../services/api.service';
@@ -21,6 +22,7 @@ import { AiService } from '../../services/ai.service';
 import { I18nService } from '../../services/i18n.service';
 import { formatDateTime } from '../../utils/format';
 import { IMAGE_ACCEPT, validateUpload } from '../../utils/sanitize';
+import { findCurrentTenant, tenantErrorMessage, tenantNameOf, type TenantMembership, type TenantMembershipResult } from '../../utils/tenant';
 import { TranslatePipe } from '../../utils/translate.pipe';
 
 @Component({
@@ -39,7 +41,8 @@ import { TranslatePipe } from '../../utils/translate.pipe';
     NzAvatarModule,
     NzAlertModule,
     NzGridModule,
-    NzSpinModule,  
+    NzSpinModule,
+    NzTagModule,
     TranslatePipe,
   ],
   template: `
@@ -63,6 +66,30 @@ import { TranslatePipe } from '../../utils/translate.pipe';
             <input #avatarInput type="file" accept="image/*" class="hidden-input" (change)="onAvatarFile($event)" />
           </div>
         </div>
+
+        @if (showTenantSummary) {
+          <div class="tenant-summary">
+            <div class="tenant-summary-head">
+              <span class="tenant-summary-title">{{ 'tenant.myTenants' | t }}</span>
+              <a nz-button nzType="link" routerLink="/profile/tenants">{{ 'tenant.viewAll' | t }}</a>
+            </div>
+            <div class="tenant-current">
+              <span class="tenant-label">{{ 'tenant.current' | t }}</span>
+              <nz-tag nzColor="success">{{ currentTenantName }}</nz-tag>
+            </div>
+            <div class="tenant-tags">
+              @for (item of tenantItems; track item.tenantId) {
+                <nz-tag [nzColor]="isTenantCurrent(item) ? 'success' : 'default'">{{ tenantName(item) }}</nz-tag>
+              }
+              @if (!tenantItems.length) {
+                <span class="tenant-empty">{{ 'tenant.noTenants' | t }}</span>
+              }
+            </div>
+            @if (tenantError) {
+              <div class="tenant-error">{{ tenantError }}</div>
+            }
+          </div>
+        }
 
         <form nz-form nzLayout="vertical">
           <div nz-row [nzGutter]="16">
@@ -189,6 +216,41 @@ import { TranslatePipe } from '../../utils/translate.pipe';
       .hidden-input {
         display: none;
       }
+      .tenant-summary {
+        margin-bottom: 16px;
+        padding: 12px;
+        border-radius: 8px;
+        background: var(--bg-fill-2);
+      }
+      .tenant-summary-head,
+      .tenant-current {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .tenant-summary-head {
+        justify-content: space-between;
+      }
+      .tenant-summary-title {
+        font-weight: 600;
+      }
+      .tenant-label,
+      .tenant-empty,
+      .tenant-error {
+        font-size: 13px;
+        color: var(--text-3);
+      }
+      .tenant-tags {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-top: 8px;
+      }
+      .tenant-error {
+        margin-top: 8px;
+        color: var(--danger);
+      }
       .status-dot {
         display: inline-block;
         width: 8px;
@@ -209,6 +271,8 @@ export class ProfileComponent implements OnInit {
   saving = false;
   uploading = false;
   error = '';
+  tenantSummary: TenantMembershipResult | null = null;
+  tenantError = '';
 
   form = {
     name: '',
@@ -238,7 +302,49 @@ export class ProfileComponent implements OnInit {
 
   async ngOnInit() {
     this.ai.resetPageContext();
-    await this.load();
+    await Promise.allSettled([this.load(), this.loadTenantSummary()]);
+  }
+
+  get showTenantSummary(): boolean {
+    return this.tenantSummary?.enableTenant === true || this.userService.user()?.enableTenant === true;
+  }
+
+  get tenantItems(): TenantMembership[] {
+    if (this.tenantSummary?.enableTenant) return this.tenantSummary.items;
+    return (this.userService.user()?.tenants ?? []).map((item) => ({
+      tenantId: item.id,
+      code: item.code,
+      name: item.name,
+      canSwitch: true,
+    }));
+  }
+
+  get currentTenantName(): string {
+    const current = Number(this.tenantSummary?.currentTenantId ?? this.userService.user()?.tenantId ?? 0);
+    const item = findCurrentTenant(this.tenantSummary) ?? this.tenantItems.find((entry) => current > 0 && entry.tenantId === current);
+    if (item) return tenantNameOf(item);
+    const user = this.userService.user();
+    if (user?.tenantName) return user.tenantName;
+    return current === 0 && user?.isSystemAdmin ? this.i18n.t('tenant.admin') : '-';
+  }
+
+  isTenantCurrent(item: TenantMembership): boolean {
+    if (item.isCurrent === true) return true;
+    const current = Number(this.tenantSummary?.currentTenantId ?? this.userService.user()?.tenantId ?? 0);
+    return current > 0 && item.tenantId === current;
+  }
+
+  tenantName(item: TenantMembership): string {
+    return tenantNameOf(item);
+  }
+
+  private async loadTenantSummary() {
+    try {
+      this.tenantSummary = await this.userService.fetchTenants();
+      this.tenantError = '';
+    } catch (error) {
+      this.tenantError = tenantErrorMessage(error, this.i18n.t('tenant.loadFailed'));
+    }
   }
 
   private async load() {
