@@ -39,6 +39,7 @@ import { resolveError } from '../utils/http';
 import { formatDateTime } from '../utils/format';
 import { attachmentUrl, dictionaryText, multiText, widgetOf } from '../utils/table';
 import { FILE_ACCEPT, IMAGE_ACCEPT, sanitizeHtml, validateUpload } from '../utils/sanitize';
+import { compactJsonText, formatJsonText, isValidJsonText } from '../utils/json';
 import { TranslatePipe } from '../utils/translate.pipe';
 
 interface SelectOption {
@@ -235,6 +236,7 @@ const ICON_CHOICES = [
               [placeholder]="('common.enterPrefix' | t) + label" style="font-family: var(--font-mono)"></textarea>
             <div class="json-actions">
               <button nz-button nzSize="small" type="button" (click)="formatJson()">{{ 'form.formatJson' | t }}</button>
+              <button nz-button nzSize="small" type="button" (click)="compactJson()">{{ 'form.compactJson' | t }}</button>
               @if (jsonError) {
                 <span class="field-error">{{ jsonError }}</span>
               }
@@ -611,24 +613,28 @@ export class FieldInputComponent implements OnChanges {
 
   onJsonChange(value: string) {
     this.jsonError = '';
-    if (value && value.trim()) {
-      try {
-        JSON.parse(value);
-      } catch {
-        this.jsonError = this.i18n.t('form.jsonInvalid');
-      }
+    if (value && value.trim() && !isValidJsonText(value)) {
+      this.jsonError = this.i18n.t('form.jsonInvalid');
     }
     this.valueChange.emit(value);
   }
 
   formatJson() {
-    try {
-      const parsed = JSON.parse(String(this.value ?? '{}'));
-      this.jsonError = '';
-      this.valueChange.emit(JSON.stringify(parsed, null, 2));
-    } catch {
+    if (!isValidJsonText(this.value)) {
       this.jsonError = this.i18n.t('form.jsonInvalidFormat');
+      return;
     }
+    this.jsonError = '';
+    this.valueChange.emit(formatJsonText(this.value));
+  }
+
+  compactJson() {
+    if (!isValidJsonText(this.value)) {
+      this.jsonError = this.i18n.t('form.jsonInvalidFormat');
+      return;
+    }
+    this.jsonError = '';
+    this.valueChange.emit(compactJsonText(this.value));
   }
 
   // ── 附件 ──

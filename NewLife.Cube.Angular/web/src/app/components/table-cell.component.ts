@@ -17,6 +17,7 @@ import {
   type CellKind,
 } from '../utils/table';
 import { sanitizeHtml } from '../utils/sanitize';
+import { formatJsonText } from '../utils/json';
 import { I18nService } from '../services/i18n.service';
 import { renderMarkdown } from '../utils/markdown';
 import { TranslatePipe } from '../utils/translate.pipe';
@@ -84,7 +85,7 @@ import { TranslatePipe } from '../utils/translate.pipe';
         <span class="cell-ellipsis ai-md" [nz-tooltip]="text" [innerHTML]="html"></span>
       }
       @case ('json') {
-        <code class="cell-ellipsis" [nz-tooltip]="text">{{ text }}</code>
+        <code class="cell-ellipsis" [nz-tooltip]="jsonPretty">{{ text }}</code>
       }
       @case ('password') {
         <span class="mono">{{ text }}</span>
@@ -192,6 +193,11 @@ export class TableCellComponent {
     const text = String(this.value ?? '');
     const raw = this.kind === 'markdown' ? renderMarkdown(text) : text;
     return this.sanitizer.bypassSecurityTrustHtml(sanitizeHtml(raw));
+  }
+
+  /** JSON 完整格式化文本，用于悬浮提示 */
+  get jsonPretty(): string {
+    return formatJsonText(this.value ?? this.text);
   }
 
   /** 判断字段是否有关联字典（供类型判断） */

@@ -86,6 +86,7 @@ import { IMPORT_ACCEPT } from '../../utils/sanitize';
 import { cellClass, cellText, rowClassOf } from '../../utils/table';
 import { renderMarkdown } from '../../utils/markdown';
 import { sanitizeHtml } from '../../utils/sanitize';
+import { formatJsonText, isValidJsonText } from '../../utils/json';
 import { TranslatePipe } from '../../utils/translate.pipe';
 
 /** 开发模式操作 */
@@ -558,6 +559,8 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                   <div [innerHTML]="detailHtml(field)"></div>
                 } @else if (detailKind(field) === 'image' && detailImage(field)) {
                   <img class="detail-image" [src]="detailImage(field)" [alt]="field.displayName || field.name" />
+                } @else if (detailKind(field) === 'json') {
+                  <pre class="detail-json">{{ detailJson(field) }}</pre>
                 } @else {
                   {{ detailText(field) || '-' }}
                 }
@@ -714,6 +717,20 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
         max-width: 320px;
         max-height: 240px;
         object-fit: contain;
+      }
+      .detail-json {
+        max-height: 320px;
+        overflow: auto;
+        margin: 0;
+        padding: 8px;
+        border: 1px solid var(--border-color-split, #f0f0f0);
+        border-radius: 4px;
+        background: var(--background-color-base, #fafafa);
+        font-family: var(--font-mono, Consolas, Monaco, monospace);
+        font-size: 12px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        word-break: break-all;
       }
       .import-summary {
         display: flex;
@@ -1342,6 +1359,14 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   private validateForm(fields: DataField[]): { name: string; message: string }[] {
     const invalid: { name: string; message: string }[] = [...validateRequiredFields(fields, this.formData)];
     for (const field of fields) {
+      if ((field.itemType ?? '').toLowerCase() === 'json') {
+        const raw = getFieldValue(this.formData, field.name);
+        if (raw !== null && raw !== undefined && String(raw).trim() && !isValidJsonText(raw)) {
+          if (!invalid.some((item) => item.name === field.name)) {
+            invalid.push({ name: field.name, message: this.t('form.jsonInvalid') });
+          }
+        }
+      }
       if (!field.requiredWhen) continue;
       let required = false;
       try {
@@ -1618,7 +1643,12 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     if (itemType.includes('markdown')) return 'markdown';
     if (itemType.includes('html')) return 'html';
     if (itemType.includes('image')) return 'image';
+    if (itemType === 'json') return 'json';
     return 'text';
+  }
+
+  detailJson(field: DataField): string {
+    return formatJsonText(this.cellValue(this.detailData, field));
   }
 
   detailHtml(field: DataField): string {
