@@ -78,6 +78,7 @@ import {
   isUserField,
   mapQueryParamsToSearchValues,
 } from '../../utils/search';
+import { resolvePageMenu, type PageMenuInfo } from '../../utils/menu-search';
 import { formatFieldValue, rowKeyOf } from '../../utils/format';
 import { mergeAiFillValues } from '../../utils/ai';
 import { resolveError } from '../../utils/http';
@@ -201,6 +202,18 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
         <nz-alert nzType="error" [nzMessage]="loadError" nzShowIcon class="section-gap">
           <button nz-button nzSize="small" type="button" (click)="loadData()">{{ 'common.retry' | t }}</button>
         </nz-alert>
+      }
+      @if (pageMenu; as menu) {
+        <div class="list-page-header" data-testid="list-page-header">
+          <div class="list-page-header__left">
+            <h1 class="list-page-header__title" data-testid="list-page-title" [attr.title]="menu.title">{{ menu.title }}</h1>
+          </div>
+          @if (menu.remark) {
+            <div class="list-page-header__right">
+              <span class="list-page-header__remark" data-testid="list-page-remark" [attr.title]="menu.remark">{{ menu.remark }}</span>
+            </div>
+          }
+        </div>
       }
       @if (viewMode === 'chart') {
         @if (chartList.length) {
@@ -625,6 +638,54 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [
     `
+      .list-page-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--sp-4);
+        margin-bottom: var(--sp-3);
+      }
+      .list-page-header__left {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      .list-page-header__title {
+        margin: 0;
+        overflow: hidden;
+        color: var(--text-1);
+        font-size: var(--fs-page-title);
+        font-weight: 600;
+        line-height: 1.35;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .list-page-header__right {
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 60%;
+        padding-top: 2px;
+      }
+      .list-page-header__remark {
+        display: block;
+        overflow: hidden;
+        color: var(--text-3);
+        font-size: var(--fs-caption);
+        line-height: 1.5;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      @media (max-width: 640px) {
+        .list-page-header {
+          flex-wrap: wrap;
+          gap: var(--sp-1) var(--sp-3);
+        }
+        .list-page-header__left,
+        .list-page-header__right {
+          flex: 1 1 100%;
+          max-width: 100%;
+          padding-top: 0;
+        }
+      }
       .toolbar {
         display: flex;
         justify-content: space-between;
@@ -908,6 +969,12 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
 
   get importAcceptText(): string {
     return IMPORT_ACCEPT.join(' / ');
+  }
+
+  /** 列表页头：当前路由匹配的菜单名与描述；配置页与专页不显示 */
+  get pageMenu(): PageMenuInfo | null {
+    if (this.configMode || this.specialPage) return null;
+    return resolvePageMenu(this.userService.menus(), this.typePath);
   }
 
   /** 关键字查询项：单独放在动作区、紧邻搜索按钮，不参与条件折叠 */
