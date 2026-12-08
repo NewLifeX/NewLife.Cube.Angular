@@ -44,8 +44,11 @@ interface AssemblyRow {
 /**
  * 维护工具（H-06）。
  *
- * 覆盖数据库/模型/值集/通知发送等管理入口，并聚合服务器变量、进程模块、程序集、
- * 重启与释放内存（开发模式与系统管理员可用）。
+ * 覆盖数据库/模型/值集/通知发送等管理入口，并聚合服务器变量、进程模块、程序集，
+ * 提供重启与释放内存（开发模式与系统管理员可用）。
+ *
+ * 按 SPA-55n 约定：服务器信息是独立的只读页（`/admin/server`，路由 `Admin/Index`），
+ * 本页的「维护操作」标签只保留可执行动作，不再充当服务器信息页。
  */
 @Component({
   selector: 'app-admin-tools',
@@ -154,6 +157,7 @@ interface AssemblyRow {
                 <button nz-button nzType="primary" [nzLoading]="freeing" (click)="freeMemory()">{{ 'tools.freeMemory' | t }}</button>
                 <button nz-button nzType="primary" nzDanger nz-popconfirm [nzPopconfirmTitle]="'tools.restartConfirm' | t" (nzOnConfirm)="restart()">{{ 'tools.restart' | t }}</button>
                 <button nz-button (click)="resetLayout()">{{ 'tools.resetLayout' | t }}</button>
+                <a nz-button routerLink="/admin/server">{{ 'server.title' | t }}</a>
               </div>
             </div>
           </nz-tab>
