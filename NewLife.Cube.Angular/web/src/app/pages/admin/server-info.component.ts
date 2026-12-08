@@ -33,6 +33,9 @@ interface ProcessRow {
 interface AssemblyRow {
   name: string;
   title: string;
+  /** 文件版本（后端 fileVersion） */
+  fileVersion: string;
+  /** 程序集版本（后端 version） */
   version: string;
   compileTime: string;
   location: string;
@@ -77,7 +80,9 @@ interface AssemblyRow {
         </div>
       </div>
 
-      @if (errorMessage) {
+      @if (denied) {
+        <nz-alert nzType="warning" [nzMessage]="'server.noPermission' | t" nzShowIcon style="margin-bottom: 16px"></nz-alert>
+      } @else if (errorMessage) {
         <nz-alert nzType="error" [nzMessage]="errorMessage" nzShowIcon style="margin-bottom: 16px"></nz-alert>
       }
 
@@ -119,10 +124,10 @@ interface AssemblyRow {
               <nz-table [nzData]="assemblies" nzSize="small" [nzShowPagination]="false" [nzFrontPagination]="false">
                 <thead><tr><th>{{ 'common.assembly' | t }}</th><th nzWidth="160px">{{ 'common.version' | t }}</th><th nzWidth="200px">{{ 'common.buildTime' | t }}</th></tr></thead>
                 <tbody>
-                  @for (row of assemblies; track row.name) {
+                  @for (row of assemblies; track row.name + row.location) {
                     <tr>
                       <td>{{ row.title || row.name }}</td>
-                      <td>{{ row.version }}</td>
+                      <td>{{ row.fileVersion || row.version }}</td>
                       <td>{{ row.compileTime }}</td>
                     </tr>
                   }
@@ -144,6 +149,8 @@ export class ServerInfoComponent implements OnInit {
   loadingProcess = false;
   loadingAssembly = false;
   errorMessage = '';
+  /** 无权限访问（HTTP 403） */
+  denied = false;
 
   constructor(
     private readonly api: ApiService,
@@ -157,6 +164,7 @@ export class ServerInfoComponent implements OnInit {
   async reload() {
     this.loading = true;
     this.errorMessage = '';
+    this.denied = false;
     try {
       const res = await this.api.api.client.get('/api/Admin/Index/ServerVarList');
       const data = (res.data as { data?: { server?: NameValue[]; request?: NameValue[] } })?.data;
@@ -165,7 +173,12 @@ export class ServerInfoComponent implements OnInit {
         ...(data?.request ?? []).map((item) => ({ name: 'Request.' + item.name, value: String(item.value ?? '') })),
       ];
     } catch (error) {
-      this.errorMessage = resolveError(error).message || this.i18n.t('tools.errServerVars');
+      // 服务器信息只对系统管理员开放：403 显式提示「需要系统管理员权限」，而不是笼统的加载失败
+      const status = (error as { status?: number })?.status
+        ?? (error as { response?: { status?: number } })?.response?.status
+        ?? 0;
+      if (status === 403) this.denied = true;
+      else this.errorMessage = resolveError(error).message || this.i18n.t('tools.errServerVars');
     } finally {
       this.loading = false;
     }

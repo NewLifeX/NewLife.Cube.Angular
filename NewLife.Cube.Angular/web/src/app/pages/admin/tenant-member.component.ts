@@ -68,7 +68,9 @@ import {
         </div>
       </div>
 
-      @if (errorMessage) {
+      @if (denied) {
+        <nz-alert nzType="warning" [nzMessage]="'tenantMember.noPermission' | t" nzShowIcon style="margin-bottom: 16px"></nz-alert>
+      } @else if (errorMessage) {
         <nz-alert nzType="error" [nzMessage]="errorMessage" nzShowIcon style="margin-bottom: 16px"></nz-alert>
       }
 
@@ -182,6 +184,8 @@ export class TenantMemberComponent implements OnInit {
   loading = false;
   acting = false;
   errorMessage = '';
+  /** 无权限查看该租户成员（HTTP 403） */
+  denied = false;
   userId: number | undefined;
   roleIds: number[] = [];
 
@@ -232,9 +236,8 @@ export class TenantMemberComponent implements OnInit {
     this.errorMessage = '';
     try {
       const client = this.api.api.client;
-      const [tenantRes, memberRes, roleRes] = await Promise.all([
+      const [tenantRes, roleRes] = await Promise.all([
         client.get(`/api/Admin/Tenant/${this.tenantId}`),
-        client.get('/api/Admin/TenantUser', { params: { tenantId: this.tenantId, pageIndex: 1, pageSize: 200 } }),
         client.get('/api/Admin/Role', { params: { pageIndex: 1, pageSize: 200 } }),
       ]);
 
@@ -242,7 +245,7 @@ export class TenantMemberComponent implements OnInit {
       this.tenantName = String(tenant['name'] ?? tenant['Name'] ?? '');
       this.managerId = Number(tenant['managerId'] ?? tenant['ManagerId'] ?? 0) || 0;
 
-      this.members = unwrapRows(memberRes.data).map(toTenantMemberRow);
+      this.members = await this.loadAllMembers();
       const roleRows = unwrapRows(roleRes.data).map((row) => ({
         id: Number(row['id'] ?? row['Id'] ?? 0) || 0,
         name: String(row['name'] ?? row['Name'] ?? ''),
@@ -250,11 +253,39 @@ export class TenantMemberComponent implements OnInit {
       const scope = tenant['roleIds'] ?? tenant['RoleIds'];
       this.roles = filterTenantRoles(roleRows, scope);
     } catch (error) {
-      this.errorMessage = resolveError(error).message || this.i18n.t('tenantMember.loadFailed');
+      this.denied = errorStatus(error) === 403;
+      this.errorMessage = this.denied ? '' : resolveBizMessage(error) || this.i18n.t('tenantMember.loadFailed');
       this.members = [];
     } finally {
       this.loading = false;
     }
+  }
+
+  /**
+   * 拉取当前租户的成员。
+   *
+   * 读取路径与主仓 `TenantUserController.Search` 一致：带 `tenantId` 的
+   * `GET /api/Admin/TenantUser`（JSON 列表，缺租户时后端返回业务提示）。
+   * 接口仍分页，必须拉完，不能只取第一页就当成全部。
+   */
+  private async loadAllMembers(): Promise<TenantMemberRow[]> {
+    const pageSize = 200;
+    const rows: TenantMemberRow[] = [];
+    for (let pageIndex = 1; pageIndex <= 50; pageIndex++) {
+      const res = await this.api.api.client.get('/api/Admin/TenantUser', {
+        params: { tenantId: this.tenantId, pageIndex, pageSize },
+      });
+      const body = unwrapBody(res.data);
+      const chunk = unwrapRows(res.data);
+      rows.push(...chunk.map(toTenantMemberRow));
+      const page = (body['page'] ?? {}) as Record<string, unknown>;
+      const total = Number(page['totalCount'] ?? 0) || 0;
+      const end = total > 0
+        ? rows.length >= total
+        : chunk.length < pageSize;
+      if (end) break;
+    }
+    return rows;
   }
 
   async addMember() {
@@ -319,10 +350,30 @@ function unwrapRecord(body: unknown): Record<string, unknown> {
   return (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
 }
 
+/** 统一响应信封本体（保留 page 等分页字段） */
+function unwrapBody(body: unknown): Record<string, unknown> {
+  const payload = (body as Record<string, unknown> | null | undefined) ?? {};
+  return payload && typeof payload === 'object' ? payload : {};
+}
+
 /** 统一响应信封：取列表本体 */
 function unwrapRows(body: unknown): Record<string, unknown>[] {
   const payload = (body as { data?: unknown } | null | undefined)?.data;
   if (Array.isArray(payload)) return payload as Record<string, unknown>[];
   const nested = (payload as { data?: unknown } | null | undefined)?.data;
   return Array.isArray(nested) ? (nested as Record<string, unknown>[]) : [];
+}
+
+/** HTTP 状态码（共享包 ApiError 或原始响应） */
+function errorStatus(error: unknown): number {
+  const apiError = error as { status?: number; response?: { status?: number } } | null;
+  return Number(apiError?.status ?? apiError?.response?.status ?? 0) || 0;
+}
+
+/** 后端业务提示（如「请从租户页面进入成员管理。」），优先于通用兜底文案 */
+function resolveBizMessage(error: unknown): string {
+  const apiError = error as { message?: unknown } | null;
+  const message = typeof apiError?.message === 'string' ? apiError.message.trim() : '';
+  if (message && !/status code|network error|failed to fetch/i.test(message)) return message;
+  return '';
 }
