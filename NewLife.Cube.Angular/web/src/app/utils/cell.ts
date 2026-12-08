@@ -272,6 +272,25 @@ export function cellText(field: DataField, value: unknown, lang?: string | null)
   }
 }
 
+/** 行内启停开关的字段名：仅 `Enable` 一列可交互切换 */
+export const ENABLE_FIELD_NAME = 'Enable';
+
+/** 是否为实体 `Enable` 布尔字段（行内开关 / 批量启停的判定依据） */
+export function isEnableField(field: DataField | null | undefined): boolean {
+  if (!field) return false;
+  return (field.name ?? '').toLowerCase() === ENABLE_FIELD_NAME.toLowerCase() && (field.typeName ?? '').toLowerCase() === 'boolean';
+}
+
+/** 行内开关是否可编辑：只认 `Enable` 布尔字段，且页面不是只读、字段本身未标记只读 */
+export function canToggleEnableField(field: DataField | null | undefined, editable: boolean): boolean {
+  return editable && isEnableField(field) && field?.readOnly !== true;
+}
+
+/** 行内开关提交体：只带主键与 Enable，禁止整行回写 */
+export function buildEnableBody(pkName: string, pkValue: unknown, enable: boolean): Record<string, unknown> {
+  return { [pkName]: pkValue, [ENABLE_FIELD_NAME]: enable };
+}
+
 /** 是否为长文本列（需要省略 + 悬浮） */
 export function isLongTextCell(field: DataField): boolean {
   const kind = resolveCellKind(field);

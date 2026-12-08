@@ -37,7 +37,17 @@ import {
 } from '../src/app/utils/permission-tree.ts';
 import { filterVisibleMenus, isExternalMenuUrl, menuIconName, shouldOpenInNewWindow } from '../src/app/utils/menu-icon.ts';
 import { isSafeUrl, sanitizeHtml, validateUpload, fileExtension } from '../src/app/utils/sanitize.ts';
-import { cellText, formatGmk, formatPercent, formatTimeSpan, resolveCellKind, rowClassOf } from '../src/app/utils/cell.ts';
+import {
+  buildEnableBody,
+  canToggleEnableField,
+  cellText,
+  formatGmk,
+  formatPercent,
+  formatTimeSpan,
+  isEnableField,
+  resolveCellKind,
+  rowClassOf,
+} from '../src/app/utils/cell.ts';
 import { browserLanguage, dirOf, findLanguage, isRtl, normalizeLang, translate } from '../src/app/utils/i18n.ts';
 import { normalizeColumnPrefs, applyColumnPrefs } from '../src/app/utils/columns.ts';
 
@@ -286,6 +296,17 @@ describe('列表单元格', () => {
   it('行底色', () => {
     assert.equal(rowClassOf({ rowClass: 'row-warning' }), 'row-warning');
     assert.equal(rowClassOf({ status: 'danger' }, 'Status'), 'row-danger');
+  });
+
+  it('行内启停只认 Boolean 类型的 Enable 字段', () => {
+    const enable = { name: 'Enable', typeName: 'Boolean' } as DataField;
+    assert.equal(isEnableField(enable), true);
+    assert.equal(canToggleEnableField(enable, true), true);
+    assert.equal(canToggleEnableField(enable, false), false);
+    assert.equal(canToggleEnableField({ ...enable, readOnly: true } as DataField, true), false);
+    assert.equal(isEnableField({ name: 'Enable', typeName: 'Int32' } as DataField), false);
+    assert.equal(isEnableField({ name: 'Finished', typeName: 'Boolean' } as DataField), false);
+    assert.deepEqual(buildEnableBody('Id', 7, false), { Id: 7, Enable: false });
   });
 });
 

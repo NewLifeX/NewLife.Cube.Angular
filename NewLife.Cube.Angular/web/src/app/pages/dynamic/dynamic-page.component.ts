@@ -30,6 +30,7 @@ import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzPopconfirmModule } from 'ng-zorro-antd/popconfirm';
 import { NzSpaceModule } from 'ng-zorro-antd/space';
 import { NzSpinModule } from 'ng-zorro-antd/spin';
+import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { NzTableModule } from 'ng-zorro-antd/table';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
@@ -84,7 +85,7 @@ import { mergeAiFillValues } from '../../utils/ai';
 import { resolveError } from '../../utils/http';
 import { normalizeImportResult, toImportErrorCsv, type ImportResult } from '../../utils/import-result';
 import { IMPORT_ACCEPT } from '../../utils/sanitize';
-import { cellClass, cellText, rowClassOf } from '../../utils/table';
+import { ENABLE_FIELD_NAME, boolOf, buildEnableBody, canToggleEnableField, cellClass, cellText, isEnableField, rowClassOf } from '../../utils/table';
 import { renderMarkdown } from '../../utils/markdown';
 import { sanitizeHtml } from '../../utils/sanitize';
 import { formatJsonText, isValidJsonText } from '../../utils/json';
@@ -167,6 +168,7 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
     NzPopconfirmModule,
     NzSpaceModule,
     NzSpinModule,
+    NzSwitchModule,
     NzTableModule,
     NzTagModule,
     NzTooltipModule,
@@ -386,9 +388,13 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
               </button>
             }
             @if (canBatchEnable) {
-              <button nz-button nzSize="small" type="button" nz-popconfirm [nzPopconfirmTitle]="'list.enableConfirm' | t" (nzOnConfirm)="handleBatchEnable(true)">
+              <button nz-button nzSize="small" type="button" [disabled]="batchEnableLoading"
+                nz-popconfirm [nzPopconfirmTitle]="('list.selected' | t: checkedIds.size) + ('list.enableConfirm' | t)"
+                (nzOnConfirm)="handleBatchEnable(true)">
                 <span nz-icon nzType="check"></span>{{ 'list.batchEnable' | t }}</button>
-              <button nz-button nzSize="small" type="button" nz-popconfirm [nzPopconfirmTitle]="'list.disableConfirm' | t" (nzOnConfirm)="handleBatchEnable(false)">
+              <button nz-button nzSize="small" type="button" [disabled]="batchEnableLoading"
+                nz-popconfirm [nzPopconfirmTitle]="('list.selected' | t: checkedIds.size) + ('list.disableConfirm' | t)"
+                (nzOnConfirm)="handleBatchEnable(false)">
                 <span nz-icon nzType="stop"></span>{{ 'list.batchDisable' | t }}</button>
             }
             <button nz-button nzType="link" nzSize="small" (click)="clearSelection()">{{ 'list.clearSelection' | t }}</button>
@@ -446,6 +452,9 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                         }
                         <app-table-cell [field]="field" [row]="row" (linkClick)="onFieldLink(field, row, $event)"></app-table-cell>
                       </span>
+                    } @else if (canToggleEnable(field)) {
+                      <nz-switch nzSize="small" [ngModel]="enableValue(row)" [nzLoading]="isEnableSaving(row)"
+                        (ngModelChange)="onToggleEnable(row, field, $event)"></nz-switch>
                     } @else {
                       <app-table-cell [field]="field" [row]="row" (linkClick)="onFieldLink(field, row, $event)"></app-table-cell>
                     }
@@ -888,6 +897,11 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   customBatch: ToolbarItem[] = [];
   rowClassField = '';
 
+  /** 批量启用/停用请求中 */
+  batchEnableLoading = false;
+  /** 行内启停请求中的行主键 */
+  enableSavingIds = new Set<any>();
+
   tableData: Record<string, any>[] = [];
   displayData: Record<string, any>[] = [];
   expandedKeys = new Set<any>();
@@ -962,9 +976,9 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     return this.setting.enableFooter !== false;
   }
 
-  /** 批量启用/停用：实体含 Enable 字段且拥有修改权限 */
+  /** 批量启用/停用：实体含 Boolean 类型的 Enable 字段且拥有修改权限 */
   get canBatchEnable(): boolean {
-    return this.canEdit && this.allListFields.some((field) => field.name.toLowerCase() === 'enable');
+    return this.canEdit && this.allListFields.some((field) => isEnableField(field) && field.readOnly !== true);
   }
 
   get importAcceptText(): string {
@@ -1524,8 +1538,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   }
 
   clearSelection() {
-    this.checkedIds.clear();
-    this.checkedIds = new Set(this.checkedIds);
+    this.checkedIds = new Set<any>();
     this.allChecked = false;
   }
 
@@ -1536,6 +1549,40 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
 
   cellValue(row: Record<string, any>, field: DataField): any {
     return getFieldValue(row, field.name);
+  }
+
+  // ── 行内启用/停用 ──
+  /** 仅实体 Enable 布尔字段在可编辑页面渲染为开关 */
+  canToggleEnable(field: DataField): boolean {
+    return canToggleEnableField(field, this.canEdit && !this.setting.isReadOnly);
+  }
+
+  enableValue(row: Record<string, any>): boolean {
+    return boolOf(getFieldValue(row, ENABLE_FIELD_NAME));
+  }
+
+  isEnableSaving(row: Record<string, any>): boolean {
+    return this.enableSavingIds.has(this.rowId(row));
+  }
+
+  /** 只提交主键 + Enable（PUT {type}/{id}），避免整行回写触发乐观并发与必填校验 */
+  async onToggleEnable(row: Record<string, any>, field: DataField, next: boolean) {
+    const pkName = this.entity.primaryKey || 'Id';
+    const pkValue = this.rowId(row);
+    if (pkValue === undefined || pkValue === null || this.isEnableSaving(row)) return;
+    this.enableSavingIds = new Set(this.enableSavingIds).add(pkValue);
+    try {
+      await this.api.page.update(this.typePath, buildEnableBody(pkName, pkValue, next), pkValue);
+      this.message.success(this.t(next ? 'list.batchEnable' : 'list.batchDisable'));
+      await this.loadData();
+    } catch (error) {
+      this.message.error(resolveError(error).message || this.t('common.failed'));
+      await this.loadData();
+    } finally {
+      const ids = new Set(this.enableSavingIds);
+      ids.delete(pkValue);
+      this.enableSavingIds = ids;
+    }
   }
 
   fieldText(field: DataField, row: Record<string, any>): string {
@@ -1805,10 +1852,11 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     }
   }
 
-  /** 批量启用/停用：POST {type}/enableSelect|disableSelect，主键放 keys */
+  /** 批量启用/停用：POST {type}/enableSelect|disableSelect，主键放 keys；结果提示后清空勾选并刷新 */
   async handleBatchEnable(enable: boolean) {
-    if (!this.checkedIds.size) return;
+    if (!this.checkedIds.size || this.batchEnableLoading) return;
     const keys = Array.from(this.checkedIds).join(',');
+    this.batchEnableLoading = true;
     try {
       const res = await this.api.api.client.post<{ message?: string }>(
         `${this.typePath}/${enable ? 'enableSelect' : 'disableSelect'}`,
@@ -1816,11 +1864,12 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
         { params: { keys } },
       );
       this.message.success(res.data?.message || this.t(enable ? 'list.batchEnableSuccess' : 'list.batchDisableSuccess'));
-      this.checkedIds.clear();
-      this.allChecked = false;
+      this.clearSelection();
       await this.loadData();
     } catch (error) {
       this.message.error(resolveError(error).message || this.t('common.failed'));
+    } finally {
+      this.batchEnableLoading = false;
     }
   }
 
