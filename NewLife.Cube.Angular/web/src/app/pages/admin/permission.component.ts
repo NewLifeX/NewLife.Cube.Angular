@@ -10,6 +10,7 @@ import { NzEmptyModule } from 'ng-zorro-antd/empty';
 import { NzSpinModule } from 'ng-zorro-antd/spin';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzMessageService } from 'ng-zorro-antd/message';
+import { NzPopconfirmModule } from 'ng-zorro-antd/popconfirm';
 import { AdminService } from '../../services/admin.service';
 import { I18nService } from '../../services/i18n.service';
 import { resolveError } from '../../utils/http';
@@ -44,6 +45,7 @@ import { TranslatePipe } from '../../utils/translate.pipe';
     NzCardModule,
     NzCheckboxModule,
     NzEmptyModule,
+    NzPopconfirmModule,
     NzSpinModule,
     NzTagModule,
     TranslatePipe,
@@ -81,7 +83,9 @@ import { TranslatePipe } from '../../utils/translate.pipe';
                 <span nz-icon nzType="check-square"></span>{{ 'permission.grantAll' | t }}</button>
               <button nz-button nzSize="small" type="button" [disabled]="!readable" (click)="applyBatch('read')">
                 <span nz-icon nzType="eye"></span>{{ 'permission.grantReadOnly' | t }}</button>
-              <button nz-button nzSize="small" type="button" nzDanger (click)="applyBatch('none')">
+              <button nz-button nzSize="small" type="button" nzDanger
+                nz-popconfirm [nzPopconfirmTitle]="'permission.revokeAllConfirm' | t"
+                (nzOnConfirm)="applyBatch('none')">
                 <span nz-icon nzType="stop"></span>{{ 'permission.revokeAll' | t }}</button>
               @if (restricted) {
                 <span class="perm-toolbar__hint">{{ 'permission.restrictedHint' | t }}</span>
@@ -262,12 +266,9 @@ export class PermissionComponent implements OnInit {
   }
 
   async save() {
-    if (!hasAnyPermission(this.roots)) {
-      this.message.warning(this.i18n.t('permission.errNeedOne'));
-      return;
-    }
     this.saving = true;
     try {
+      // 后端清空权限用空串表示；「清空权限」是显式操作，前端不拦截
       await this.admin.savePermission(this.roleId, buildPermissionString(this.roots));
       this.message.success(this.i18n.t('permission.msgSaved'));
       await this.load();

@@ -134,10 +134,20 @@ export function withChinaGeo<T extends ChartOption>(option: T): T {
   };
 }
 
-/** 图表接口响应 → option 数组（只接受数组，空数据返回空） */
+/**
+ * 图表接口响应 → option 数组。
+ *
+ * `getChartData` 返回的是整个 `ApiResponse` 信封（`{code,data:[...]}`），
+ * 也可能被上游剥过一次只剩裸数组，两种都要接受。
+ *
+ * @param payload 接口响应或数组
+ * @returns option 数组；空数据返回空数组
+ */
 export function toChartOptions(payload: unknown): ChartOption[] {
-  if (!Array.isArray(payload)) return [];
-  return payload.filter((item): item is ChartOption => !!item && typeof item === 'object');
+  const body = payload as { data?: unknown } | null | undefined;
+  const list = Array.isArray(payload) ? payload : Array.isArray(body?.data) ? body!.data : null;
+  if (!list) return [];
+  return (list as unknown[]).filter((item): item is ChartOption => !!item && typeof item === 'object');
 }
 
 /** 供 ECharts setOption 使用的类型转换 */

@@ -1035,6 +1035,7 @@ const ZH_CN = {
   'permission.grantAll': '全部权限',
   'permission.grantReadOnly': '只读权限',
   'permission.revokeAll': '清空权限',
+  'permission.revokeAllConfirm': '清空该角色的全部权限？保存后立即生效。',
   'permission.restrictedHint': '当前为租户管理员：只能改动自己拥有的权限位；系统管理员授予的其它权限保持不变。',
   'tenantMember.manage': '成员管理',
   'tenantMember.title': '租户成员',
@@ -1064,6 +1065,8 @@ const ZH_CN = {
   'tenantMember.needUser': '请先选择用户',
   'tenantMember.searchHint': '输入用户名、昵称或手机号搜索用户',
   'tenantMember.loadFailed': '成员列表加载失败',
+  'tenantMember.noPermission': '无权查看该租户的成员，请从租户页以管理员身份进入',
+  'server.noPermission': '需要系统管理员权限才能查看服务器信息',
   'server.title': '服务器信息',
   'server.subtitle': '服务器变量、进程模块与程序集。诊断请使用 AI 助手，维护操作在维护工具页。',
 };
@@ -2190,6 +2193,7 @@ const EN_US = {
   'permission.grantAll': 'All permissions',
   'permission.grantReadOnly': 'Read-only',
   'permission.revokeAll': 'Clear permissions',
+  'permission.revokeAllConfirm': 'Clear all permissions of this role? It takes effect immediately after saving.',
   'permission.restrictedHint': 'You are a tenant administrator: you can only change permission bits you own; other bits granted by a system administrator stay unchanged.',
   'tenantMember.manage': 'Members',
   'tenantMember.title': 'Tenant members',
@@ -2219,6 +2223,8 @@ const EN_US = {
   'tenantMember.needUser': 'Select a user first',
   'tenantMember.searchHint': 'Search by user name, nickname or mobile number',
   'tenantMember.loadFailed': 'Failed to load members',
+  'tenantMember.noPermission': 'You cannot view this tenant\'s members; enter from the tenant page as an administrator',
+  'server.noPermission': 'System administrator permission is required to view server information',
   'server.title': 'Server information',
   'server.subtitle': 'Server variables, process modules and assemblies. Use the AI assistant for diagnostics; maintenance actions live in Maintenance tools.',
 };

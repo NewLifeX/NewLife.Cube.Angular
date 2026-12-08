@@ -14,7 +14,7 @@ import {
   withChinaGeo,
 } from '../src/app/utils/chart-map.ts';
 import { applyPermissionBatch, batchMask, canGrantReadOnly } from '../src/app/utils/permission-batch.ts';
-import { buildPermissionTree, type PermissionEditNode } from '../src/app/utils/permission-tree.ts';
+import { buildPermissionString, buildPermissionTree, type PermissionEditNode } from '../src/app/utils/permission-tree.ts';
 
 /** 构造权限节点 */
 function node(id: number, granted: number, flags = [0x01, 0x02, 0x04, 0x08], children: PermissionEditNode[] = []): PermissionEditNode {
@@ -36,6 +36,15 @@ describe('图表入口与离线地图（SPA-30r）', () => {
     assert.deepEqual(toChartOptions(null), []);
     assert.deepEqual(toChartOptions({ code: 0, data: [] }), []);
     assert.equal(toChartOptions([{ title: 'A' }]).length, 1);
+  });
+
+  it('兼容 ApiResponse 信封（getChartData 返回整个 {code,data}），否则图表按钮永远不出现', () => {
+    const envelope = { code: 0, message: 'ok', data: [{ series: [{ type: 'bar' }] }, { series: [{ type: 'map' }] }] };
+    const options = toChartOptions(envelope);
+    assert.equal(options.length, 2);
+    assert.equal(containsMapChart(options), true);
+    // 信封里 data 为空 → 入口不出现
+    assert.deepEqual(toChartOptions({ code: 0, data: null }), []);
   });
 
   it('识别地图图表并给地图补 geo 组件，非地图图表原样返回', () => {
@@ -101,6 +110,21 @@ describe('权限整菜单快捷操作（SPA-49r）', () => {
     // 非受限模式可以整体放权或清空
     assert.equal(batchMask(restrictedNode, 'all', false), 0x0f);
     assert.equal(batchMask(restrictedNode, 'none', false), 0);
+  });
+
+  it('连续批量操作按当前 mask 计算，不被旧 granted 覆盖', () => {
+    const root = node(5, 0x01);
+    // 先全部授权 → mask 变为 0x0f（测试节点只声明了 4 个权限位）
+    const granted = applyPermissionBatch([root], 'all');
+    assert.equal(granted[0].mask, 0x0f);
+    // 非受限模式再清空：必须清零（若仍按旧 granted=0x01 判断会残留）
+    assert.equal(applyPermissionBatch(granted, 'none')[0].mask, 0);
+    // 受限模式下 batchMask 取当前 mask 而非旧 granted
+    assert.equal(batchMask({ ...root, granted: 0x3f, mask: 0x01 }, 'all', true), 0x01);  });
+
+  it('清空权限后保存串为空串（后端按空串清空全部权限）', () => {
+    const cleared = applyPermissionBatch(tree, 'none');
+    assert.equal(buildPermissionString(cleared), '');
   });
 
   it('不可修改原树，且只在存在查看位时可用「只读权限」', () => {

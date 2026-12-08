@@ -32,7 +32,9 @@ export function grantableFlags(node: PermissionEditNode): { value: number; name:
  */
 export function batchMask(node: PermissionEditNode, kind: PermissionBatch, restricted = false): number {
   const flags = grantableFlags(node);
-  const owned = restricted ? node.granted : 0;
+  // 受限模式下「自己拥有的位」取当前勾选状态，而不是节点初始 granted，
+  // 否则连续批量操作会用旧快照覆盖上一次的改动
+  const owned = restricted ? node.mask : 0;
   if (kind === 'none') return restricted ? owned : 0;
 
   let mask = 0;
@@ -54,7 +56,8 @@ function omittableMask(node: PermissionEditNode): number {
 /**
  * 对整个菜单树应用批量操作。
  *
- * 同时作用于菜单本身与全部后代（整菜单快捷操作），返回深拷贝以触发变更检测。
+ * 同时作用于菜单本身与全部后代（整菜单快捷操作），逐层按节点**当前** mask 计算
+ * 目标值（受限模式据此判断可调整的位），返回深拷贝以触发变更检测。
  *
  * @param nodes 根节点
  * @param kind 批量操作
