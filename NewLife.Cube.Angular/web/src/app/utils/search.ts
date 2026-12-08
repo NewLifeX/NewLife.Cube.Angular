@@ -10,11 +10,105 @@
  */
 
 import type { DataField } from '@newlifex/cube';
+import { columnWidthRangeOf, mapProviderOf, type MapProviderMeta } from './meta-extras.ts';
 
 /** 是否关键字字段 */
 export function isKeywordField(field: DataField): boolean {
   const name = (field.name ?? '').toLowerCase();
   return field.kind === 'keyword' || name === 'q' || name === 'keyword';
+}
+
+/** 搜索控件类型（皮肤职责：把抽象类型映射到具体控件） */
+export type SearchControl =
+  /** 不渲染该搜索项 */
+  | 'hidden'
+  /** 远程模糊选择关联键（大基数关联，如用户 / 租户） */
+  | 'map'
+  /** 区间输入起止 */
+  | 'range'
+  /** 大基数用户模糊选择（itemType=user） */
+  | 'user'
+  /** 布尔单选 */
+  | 'boolean'
+  /** 下拉（数据源 / 值集） */
+  | 'select'
+  /** 默认文本 */
+  | 'text';
+
+/** 数值类型名（小写）：无数据源、无映射时不做区间查询 */
+const NUMERIC_TYPE_NAMES = new Set([
+  'int16', 'int32', 'int64', 'uint16', 'uint32', 'uint64', 'byte', 'sbyte', 'single', 'double', 'decimal',
+]);
+
+/** 是否数值类型 */
+export function isNumericType(field: DataField): boolean {
+  return NUMERIC_TYPE_NAMES.has((field.typeName ?? '').trim().toLowerCase());
+}
+
+/** 数据源是否有内容（后端可能给空对象） */
+export function hasDataSource(field: DataField): boolean {
+  const source = field.dataSource;
+  return !!source && typeof source === 'object' && Object.keys(source).length > 0;
+}
+
+/** 关联表映射（外键）信息 */
+export function mapProviderField(field: DataField): MapProviderMeta | undefined {
+  return mapProviderOf(field as unknown as Record<string, unknown>);
+}
+
+/**
+ * 解析搜索控件。
+ *
+ * 外键搜索项不得退化成「最小值/最大值」数字区间：
+ * 1. 有 dataSource（关联表不大）→ 下拉，提交关联键；
+ * 2. 有 mapProvider 无 dataSource（大基数关联）→ 远程模糊搜索，提交关联键；
+ * 3. 无数据源、无映射的纯数值列 → 不渲染该搜索项；
+ * 4. 其余沿用原有类型（区间 / 用户 / 布尔 / 下拉 / 文本）。
+ *
+ * @param field 搜索字段元数据
+ * @returns 搜索控件类型
+ */
+export function resolveSearchControl(field: DataField): SearchControl {
+  if (isKeywordField(field)) return 'text';
+
+  // 外键映射优先于数值类型判断，否则会先命中数字区间
+  const mapping = mapProviderField(field);
+  if (mapping && hasDataSource(field))
+    return (field.itemType ?? '').toLowerCase() === 'multipleselect' || field.multiple ? 'select' : 'select';
+  if (mapping) return 'map';
+
+  if (isUserField(field)) return 'user';
+  if (isRangeField(field)) return 'range';
+
+  const typeName = (field.typeName ?? '').trim().toLowerCase();
+  if (typeName === 'boolean') return 'boolean';
+  if (hasDataSource(field) || field.lovCode) return 'select';
+
+  // 无数据源、无映射的数值列：区间查询对运维无意义，按约定不提供该搜索项
+  if (isNumericType(field)) return 'hidden';
+
+  return 'text';
+}
+
+/**
+ * 搜索控件的提交值归一。
+ *
+ * 关联键按数字提交（整型外键），其余保持原值；空值由 buildSearchParams 统一剔除。
+ *
+ * @param field 搜索字段
+ * @param value 控件回传值
+ * @returns 提交值
+ */
+export function normalizeSearchValue(field: DataField, value: unknown): unknown {
+  if (value === null || value === undefined || value === '') return value;
+  if (!mapProviderField(field)) return value;
+  const number = Number(value);
+  return Number.isFinite(number) && String(value).trim() !== '' ? number : value;
+}
+
+/** 列表列宽区间（像素）；未声明时 undefined，保持原有列宽 */
+export function resolveColumnWidthRange(field: DataField): { min: number; max: number } | undefined {
+  return columnWidthRangeOf(field as unknown as Record<string, unknown>);
 }
 
 /** 是否区间字段 */
@@ -38,9 +132,7 @@ export function conditionFieldsOf(fields: DataField[]): DataField[] {
 }
 
 /** 数值类型名（小写），URL 查询串回填时还原为数字 */
-const NUMERIC_TYPE_NAMES = new Set([
-  'int16', 'int32', 'int64', 'uint16', 'uint32', 'uint64', 'byte', 'sbyte', 'single', 'double', 'decimal',
-]);
+const NUMERIC_TYPE_NAMES_SET = NUMERIC_TYPE_NAMES;
 
 /**
  * URL 查询参数回填为搜索表单值。
@@ -75,7 +167,7 @@ export function mapQueryParamsToSearchValues(
 
 /** URL 查询值按字段类型还原：用户编号与数值字段转数字 */
 export function coerceQueryValue(field: DataField, value: unknown): unknown {
-  if (isUserField(field) || NUMERIC_TYPE_NAMES.has((field.typeName ?? '').toLowerCase())) {
+  if (isUserField(field) || NUMERIC_TYPE_NAMES_SET.has((field.typeName ?? '').toLowerCase())) {
     const number = Number(value);
     if (Number.isFinite(number)) return number;
   }

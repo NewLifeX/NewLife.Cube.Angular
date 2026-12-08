@@ -48,7 +48,6 @@ import {
   resolveRequestUrl,
   toggleListView,
   validateRequiredFields,
-  normalizeChartList,
   type DataField,
   type EntityMeta,
   type PageSetting,
@@ -63,6 +62,7 @@ import { PrefsService } from '../../services/prefs.service';
 import { AiService } from '../../services/ai.service';
 import { DirtyStateService } from '../../services/dirty-state.service';
 import { FieldInputComponent } from '../../components/field-input.component';
+import { MapSelectComponent } from '../../components/map-select.component';
 import { UserSearchSelectComponent } from '../../components/user-search-select.component';
 import { ColumnSettingComponent } from '../../components/column-setting.component';
 import { TableCellComponent } from '../../components/table-cell.component';
@@ -77,8 +77,24 @@ import {
   isKeywordField,
   isRangeField,
   isUserField,
+  mapProviderField,
   mapQueryParamsToSearchValues,
+  normalizeSearchValue,
+  resolveColumnWidthRange,
+  resolveSearchControl,
+  type SearchControl,
 } from '../../utils/search';
+import {
+  asEchartsOption,
+  containsMapChart,
+  normalizeMapOption,
+  toChartOptions,
+  withChinaGeo,
+  CHINA_MAP_NAME,
+  type ChartOption,
+} from '../../utils/chart-map';
+import { logColumnRole, logConclusion, type LogColumnRole } from '../../utils/log-view';
+import { canManageMembers, queryDefaults, tenantMembersLink } from '../../utils/tenant';
 import { resolvePageMenu, type PageMenuInfo } from '../../utils/menu-search';
 import { formatFieldValue, rowKeyOf } from '../../utils/format';
 import { mergeAiFillValues } from '../../utils/ai';
@@ -173,6 +189,7 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
     NzTagModule,
     NzTooltipModule,
     FieldInputComponent,
+    MapSelectComponent,
     UserSearchSelectComponent,
     ColumnSettingComponent,
     TableCellComponent,
@@ -216,6 +233,17 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
             </div>
           }
         </div>
+      } @else if (isTenantUserPage) {
+        <!-- 租户关系页不走菜单入口，页头说明用途并提供回到租户列表的入口 -->
+        <div class="list-page-header" data-testid="list-page-header">
+          <div class="list-page-header__left">
+            <h1 class="list-page-header__title">{{ 'tenantMember.relationTitle' | t }}</h1>
+          </div>
+          <div class="list-page-header__right">
+            <a nz-button nzType="link" routerLink="/Admin/Tenant">{{ 'tenantMember.back' | t }}</a>
+          </div>
+        </div>
+        <p class="muted section-gap">{{ 'tenantMember.relationHint' | t }}</p>
       }
       @if (viewMode === 'chart') {
         @if (chartList.length) {
@@ -236,20 +264,33 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
               <nz-form-item>
                 <nz-form-label>{{ field.displayName || field.name }}</nz-form-label>
                 <nz-form-control>
-                  @if (isRange(field)) {
-                    <div class="range-row">
-                      <app-field-input [field]="rangeStartField(field)" [value]="searchForm[field.name]" mode="search"
-                        (valueChange)="searchForm[field.name] = $event"></app-field-input>
-                      <span class="range-sep">~</span>
-                      <app-field-input [field]="rangeEndField(field)" [value]="searchForm[rangeEndName(field)]" mode="search"
-                        (valueChange)="searchForm[rangeEndName(field)] = $event"></app-field-input>
-                    </div>
-                  } @else if (isUser(field)) {
-                    <app-user-search-select [value]="searchForm[field.name]"
-                      (valueChange)="onSearchValueChange(field, $event)"></app-user-search-select>
-                  } @else {
-                    <app-field-input [field]="field" [value]="searchForm[field.name]" mode="search"
-                      (valueChange)="onSearchValueChange(field, $event)"></app-field-input>
+                  @switch (searchControlOf(field)) {
+                    @case ('hidden') {
+                      <!-- 无数据源、无映射的纯数值列：按约定不提供该搜索项 -->
+                    }
+                    @case ('range') {
+                      <div class="range-row">
+                        <app-field-input [field]="rangeStartField(field)" [value]="searchForm[field.name]" mode="search"
+                          (valueChange)="searchForm[field.name] = $event"></app-field-input>
+                        <span class="range-sep">~</span>
+                        <app-field-input [field]="rangeEndField(field)" [value]="searchForm[rangeEndName(field)]" mode="search"
+                          (valueChange)="searchForm[rangeEndName(field)] = $event"></app-field-input>
+                      </div>
+                    }
+                    @case ('map') {
+                      @if (mapProviderOf(field); as provider) {
+                        <app-map-select [value]="searchForm[field.name]" [provider]="provider"
+                          (valueChange)="onSearchValueChange(field, $event)"></app-map-select>
+                      }
+                    }
+                    @case ('user') {
+                      <app-user-search-select [value]="searchForm[field.name]"
+                        (valueChange)="onSearchValueChange(field, $event)"></app-user-search-select>
+                    }
+                    @default {
+                      <app-field-input [field]="field" [value]="searchForm[field.name]" mode="search"
+                        (valueChange)="onSearchValueChange(field, $event)"></app-field-input>
+                    }
                   }
                 </nz-form-control>
               </nz-form-item>
@@ -320,12 +361,18 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
               <button *nzSpaceItem nz-button nzType="primary" (click)="handleAdd()">
                 <span nz-icon nzType="plus"></span>{{ 'permission.flagAdd' | t }}</button>
             }
+            @if (manageMembersTenantId) {
+              <a *nzSpaceItem nz-button nzType="default" [routerLink]="membersLink">
+                <span nz-icon nzType="team"></span>{{ 'tenantMember.manage' | t }}</a>
+            }
             <button *nzSpaceItem nz-button (click)="loadData()">
               <span nz-icon nzType="reload"></span>{{ 'register.captchaRefresh' | t }}</button>
-            <button *nzSpaceItem nz-button (click)="toggleView()">
-              <span nz-icon [nzType]="viewMode === 'table' ? 'fund' : 'table'"></span>
-              {{ viewMode === 'table' ? ('list.chart' | t) : ('list.table' | t) }}
-            </button>
+            @if (chartAvailable) {
+              <button *nzSpaceItem nz-button (click)="toggleView()">
+                <span nz-icon [nzType]="viewMode === 'table' ? 'fund' : 'table'"></span>
+                {{ viewMode === 'table' ? ('list.chart' | t) : ('list.table' | t) }}
+              </button>
+            }
             @if (allListFields.length) {
               <app-column-setting *nzSpaceItem [fields]="allListFields" [prefs]="columnPrefs"
                 (prefsChange)="onColumnPrefsChange($event)"></app-column-setting>
@@ -424,7 +471,8 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
               }
               @for (field of displayFields; track field.name) {
                 <th
-                  [nzWidth]="columnWidthPx(field)"
+                  [style.width]="columnWidthPx(field) || (logRoleOf(field) === 'conclusion' ? '96px' : logRoleOf(field) === 'detail' ? '420px' : null)"
+                  [style.min-width]="columnMinWidthPx(field)"
                   [nzAlign]="columnAlign(field)"
                   [nzLeft]="field.fixed === 'left'"
                   [nzRight]="field.fixed === 'right'"
@@ -442,7 +490,9 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                   <td nzShowCheckbox [nzLeft]="true" [nzChecked]="checkedIds.has(rowId(row))" (nzCheckedChange)="onItemChecked(rowId(row), $event)"></td>
                 }
                 @for (field of displayFields; track field.name; let first = $first) {
-                  <td [ngClass]="cellCss(field, row)" [nzAlign]="columnAlign(field)" [nzLeft]="field.fixed === 'left'" [nzRight]="field.fixed === 'right'">
+                  <td [ngClass]="cellCss(field, row)" [nzAlign]="columnAlign(field)" [nzLeft]="field.fixed === 'left'" [nzRight]="field.fixed === 'right'"
+                    [style.width]="columnWidthPx(field) || (logRoleOf(field) === 'conclusion' ? '96px' : logRoleOf(field) === 'detail' ? '420px' : null)"
+                    [style.min-width]="columnMinWidthPx(field)">
                     @if (first && treeField) {
                       <span [style.padding-left.px]="(row['__depth'] || 0) * 16">
                         @if (row['__hasChildren']) {
@@ -455,6 +505,18 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                     } @else if (canToggleEnable(field)) {
                       <nz-switch nzSize="small" [ngModel]="enableValue(row)" [nzLoading]="isEnableSaving(row)"
                         (ngModelChange)="onToggleEnable(row, field, $event)"></nz-switch>
+                    } @else if (logRoleOf(field) === 'conclusion') {
+                      <!-- 审计场景：成功/失败结论列醒目、结论前置 -->
+                      @if (logConclusionOf(field, row); as conclusion) {
+                        <span class="log-conclusion"
+                          [class.log-conclusion--pass]="conclusion.success === true"
+                          [class.log-conclusion--fail]="conclusion.success === false">
+                          <span nz-icon [nzType]="conclusion.success === false ? 'close-circle' : 'check-circle'"></span>
+                          {{ conclusion.success === undefined
+                            ? this.logText(field, row)
+                            : (conclusion.success ? ('log.conclusionSuccess' | t) : ('log.conclusionFailed' | t)) }}
+                        </span>
+                      }
                     } @else {
                       <app-table-cell [field]="field" [row]="row" (linkClick)="onFieldLink(field, row, $event)"></app-table-cell>
                     }
@@ -462,6 +524,9 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                 }
                 <td [nzRight]="true">
                   <button nz-button nzType="link" nzSize="small" (click)="handleDetail(row)">{{ 'ai.ctxDetail' | t }}</button>
+                  @if (typePath === '/Admin/Tenant' && memberLinkOf(row)) {
+                    <a nz-button nzType="link" nzSize="small" [routerLink]="memberLinkOf(row)">{{ 'tenantMember.manage' | t }}</a>
+                  }
                   @if (typePath === '/Admin/Role') {
                     <button nz-button nzType="link" nzSize="small" (click)="openPermission(row)">{{ 'list.permission' | t }}</button>
                   }
@@ -713,6 +778,20 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
       .keyword-input {
         width: 220px;
         min-width: 160px;
+      }
+      /* 审计场景：结论列醒目 */
+      .log-conclusion {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .log-conclusion--pass {
+        color: var(--success, #388e3c);
+      }
+      .log-conclusion--fail {
+        color: var(--danger);
       }
       @media (max-width: 640px) {
         .keyword-input {
@@ -1002,13 +1081,13 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   }
 
   get visibleSearchFields(): DataField[] {
-    const fields = this.conditionSearchFields;
+    const fields = this.conditionSearchFields.filter((field) => resolveSearchControl(field) !== 'hidden');
     if (this.searchExpanded || fields.length <= this.searchCollapseAt) return fields;
     return fields.slice(0, this.searchCollapseAt);
   }
 
   get canExpandSearch(): boolean {
-    return this.conditionSearchFields.length > this.searchCollapseAt;
+    return this.conditionSearchFields.filter((field) => resolveSearchControl(field) !== 'hidden').length > this.searchCollapseAt;
   }
 
   get keywordPlaceholder(): string {
@@ -1027,6 +1106,9 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
 
   chartList: any[] = [];
   viewMode: 'table' | 'chart' = 'table';
+  /** 探测 `{prefix}/charts` 是否返回数据；无数据不显示图表入口 */
+  chartAvailable = false;
+  private mapReady = false;
   private chartInstances: any[] = [];
   private chartsInitialized = false;
   private resizeHandler = () => {
@@ -1044,6 +1126,8 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
 
   private routeSub?: Subscription;
   private queryAppliedFor = '';
+  /** 新增表单的查询参数预填（如租户关系页 tenantId） */
+  private addQueryDefaults: Record<string, unknown> = {};
   private unregisterFill?: () => void;
   private languageHandler = () => {
     if (this.specialPage) return;
@@ -1121,7 +1205,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
 
   ngAfterViewChecked() {
     if (this.viewMode === 'chart' && this.chartList.length && this.chartContainers?.length && !this.chartsInitialized) {
-      this.initCharts();
+      this.initCharts().catch(() => undefined);
       this.chartsInitialized = true;
     }
   }
@@ -1273,6 +1357,8 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     const query = this.route.snapshot.queryParams as Record<string, unknown>;
     if (!query || !Object.keys(query).length) return;
     const values = mapQueryParamsToSearchValues(this.searchFields, query);
+    // 新增表单的查询参数预填（如租户关系页带 tenantId 进入）
+    this.addQueryDefaults = queryDefaults(this.addFields, query);
     if (Object.keys(values).length) this.searchForm = { ...this.searchForm, ...values };
   }
 
@@ -1517,7 +1603,8 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   }
 
   onSearchValueChange(field: DataField, value: unknown) {
-    this.searchForm[field.name] = value;
+    // 外键搜索提交关联键（数字），其它字段保持原值
+    this.searchForm[field.name] = normalizeSearchValue(field, value);
   }
 
   // ── 选择 ──
@@ -1637,6 +1724,71 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     return width ? `${width}px` : null;
   }
 
+  /** 列宽区间的最小宽度；未声明的列返回 null，交给原有固定宽度 */
+  columnMinWidthPx(field: DataField): string | null {
+    const range = resolveColumnWidthRange(field);
+    return range ? `${range.min}px` : null;
+  }
+
+  /** 搜索控件分流（外键模糊搜索 / 纯数值隐藏 / 区间 / 用户 / 默认） */
+  searchControlOf(field: DataField): SearchControl {
+    return resolveSearchControl(field);
+  }
+
+  /** 外键映射信息 */
+  mapProviderOf(field: DataField) {
+    return mapProviderField(field);
+  }
+
+  /** 日志审计列角色 */
+  logRoleOf(field: DataField): LogColumnRole {
+    return logColumnRole(field.name);
+  }
+
+  /** 日志结论 */
+  logConclusionOf(field: DataField, row: Record<string, any>) {
+    return logConclusion(this.cellValue(row, field));
+  }
+
+  /** 日志结论的说明文字（无法判定成功/失败时退回原值） */
+  logText(field: DataField, row: Record<string, any>): string {
+    const conclusion = logConclusion(this.cellValue(row, field));
+    return conclusion.text || this.fieldText(field, row) || '-';
+  }
+
+  /** 是否租户关系页（成员关系从租户列表进入，不进菜单） */
+  get isTenantUserPage(): boolean {
+    return this.typePath.toLowerCase().replace(/\/+$/, '') === '/admin/tenantuser';
+  }
+
+  /** 租户列表行 → 成员管理入口 */
+  memberLinkOf(row: Record<string, any>): string | null {
+    if (this.typePath.toLowerCase().replace(/\/+$/, '') !== '/admin/tenant') return null;
+    const id = Number(this.rowId(row) ?? 0);
+    if (!this.possibleMembers(id)) return null;
+    return tenantMembersLink(id);
+  }
+
+  /** 是否允许进入该租户的成员管理 */
+  private possibleMembers(tenantId: number): boolean {
+    if (tenantId <= 0) return false;
+    return canManageMembers({ tenantId }, this.userService.user()?.isSystemAdmin === true);
+  }
+
+  /** 从租户关系页返回租户列表可用的成员入口（工具栏） */
+  get membersLink(): string {
+    const query = this.route.snapshot.queryParams as Record<string, unknown> | null;
+    const id = Number(query?.['tenantId'] ?? 0) || 0;
+    return tenantMembersLink(id);
+  }
+
+  /** 当前租户关系页的租户编号；非租户关系页返回 0 */
+  get manageMembersTenantId(): number {
+    if (!this.isTenantUserPage) return 0;
+    const query = this.route.snapshot.queryParams as Record<string, unknown> | null;
+    return Number(query?.['tenantId'] ?? 0) || 0;
+  }
+
   columnAlign(field: DataField): 'left' | 'center' | 'right' {
     return resolveColumnAlign(field);
   }
@@ -1700,7 +1852,8 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   // ── 新增/编辑/详情 ──
   handleAdd() {
     this.isEdit = false;
-    this.formData = {};
+    // 新增表单用查询参数预填（只填真实存在且可写的字段），不污染编辑态
+    this.formData = { ...this.addQueryDefaults };
     this.formError = '';
     this.fieldErrors = {};
     this.dirty = false;
@@ -2067,6 +2220,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
 
   // ── 图表 ──
   toggleView() {
+    if (!this.chartAvailable) return;
     this.viewMode = toggleListView(this.viewMode);
     if (this.viewMode === 'table') this.disposeCharts();
   }
@@ -2074,22 +2228,43 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   async loadChartData() {
     try {
       const res = await this.api.page.getChartData(this.typePath);
-      this.chartList = normalizeChartList(res.data);
+      // 探测：无数据不显示图表按钮，避免每个列表多一个空入口
+      this.chartList = toChartOptions(res.data);
+      this.chartAvailable = this.chartList.length > 0;
       this.chartsInitialized = false;
+      if (!this.chartAvailable && this.viewMode === 'chart') this.viewMode = 'table';
     } catch {
       this.chartList = [];
+      this.chartAvailable = false;
     }
   }
 
-  private initCharts() {
+  private async initCharts() {
     this.disposeCharts();
+    // 含地图图表时先注册离线中国地图（GeoJSON 随包发布，不访问在线地图服务）
+    if (containsMapChart(this.chartList)) await this.ensureChinaMap();
+
     this.chartContainers.forEach((ref, idx) => {
       const option = this.chartList[idx];
       if (!option) return;
       const instance = echarts.init(ref.nativeElement);
-      instance.setOption(option);
+      const normalized = withChinaGeo(normalizeMapOption(option));
+      instance.setOption(asEchartsOption(normalized));
       this.chartInstances.push(instance);
     });
+  }
+
+  /** 注册中国地图；失败时地图系列退化为空图，不影响其它图表 */
+  private async ensureChinaMap(): Promise<void> {
+    if (this.mapReady) return;
+    try {
+      const module = (await import('../../data/china.json')) as { default?: unknown };
+      const geo = module.default ?? module;
+      echarts.registerMap(CHINA_MAP_NAME, geo as Parameters<typeof echarts.registerMap>[1]);
+      this.mapReady = true;
+    } catch {
+      this.mapReady = false;
+    }
   }
 
   private disposeCharts() {
