@@ -6,12 +6,18 @@
  * 该请求头在服务端优先于查询参数与 Cookie，因此切换请求必须显式清空。
  */
 
+import type { DataField } from '@newlifex/cube';
+import { isNumericType } from './search.ts';
 import { formatDateTime } from './format.ts';
 
 /** 租户成员关系（对齐 /Auth/Tenants 的 items） */
 export interface TenantMembership {
   /** 租户编号 */
   tenantId: number;
+  /** 成员关系编号（部分响应下发；停用/移除成员关系时使用） */
+  id?: number;
+  /** 成员用户编号（部分响应下发；判断「自己」时使用） */
+  userId?: number;
   /** 租户编码 */
   code?: string;
   /** 租户名称 */
@@ -106,6 +112,50 @@ export function toTenantRows(value?: TenantMembershipResult | null): TenantRow[]
     canSwitch: canSwitchTenant(item, data.currentTenantId),
     joinTimeText: formatDateTime(item.joinTime) || '-',
   }));
+}
+
+/** 成员关系入口：系统管理员与租户管理员都可进入租户成员页；停用的租户不提供入口 */
+export function canManageMembers(row: TenantMembership, isSystemAdmin = false): boolean {
+  if (row.tenantEnable === false) return false;
+  return isSystemAdmin || row.enable !== false;
+}
+
+/** 成员页地址：`/admin/tenant/:id/members`（租户列表行的「成员」入口） */
+export function tenantMembersLink(tenantId: number): string {
+  return `/admin/tenant/${Number(tenantId) || 0}/members`;
+}
+
+/**
+ * 新增表单的查询参数预填。
+ *
+ * 从租户列表带 `tenantId` 进入租户关系新增页时，用查询参数预填关联字段；
+ * 只填表单中真实存在且可写的字段，避免把无关参数混进提交体。
+ *
+ * @param fields 表单字段
+ * @param query 路由查询参数
+ * @returns 字段名 → 预填值
+ */
+export function queryDefaults(fields: DataField[], query: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  if (!query) return patch;
+
+  const lower = new Map(Object.entries(query).map(([key, value]) => [key.toLowerCase(), value]));
+  for (const field of fields) {
+    if (field.readOnly || field.primaryKey) continue;
+    const raw = lower.get(field.name.toLowerCase());
+    if (raw === undefined || raw === null || raw === '') continue;
+    const value = Array.isArray(raw) ? raw.join(',') : raw;
+    // 数值 / 外键字段还原为数字，避免后端反序列化失败
+    if (isNumericType(field) || field.mapField) {
+      const number = Number(value);
+      if (Number.isFinite(number) && String(value).trim() !== '') {
+        patch[field.name] = number;
+        continue;
+      }
+    }
+    patch[field.name] = value;
+  }
+  return patch;
 }
 
 /** 系统管理员在租户内时显示“返回管理后台”入口 */

@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzCardModule } from 'ng-zorro-antd/card';
+import { NzIconModule } from 'ng-zorro-antd/icon';
 import { NzSpinModule } from 'ng-zorro-antd/spin';
 import { NzTableModule } from 'ng-zorro-antd/table';
 import { NzTagModule } from 'ng-zorro-antd/tag';
@@ -10,9 +11,11 @@ import { I18nService } from '../../services/i18n.service';
 import { UserService } from '../../services/user.service';
 import { TranslatePipe } from '../../utils/translate.pipe';
 import {
+  canManageMembers,
   resolveCurrentTenant,
   showSystemTenantConsole,
   tenantErrorMessage,
+  tenantMembersLink,
   tenantNameOf,
   toTenantRows,
   type TenantMembershipResult,
@@ -33,6 +36,7 @@ import {
     NzAlertModule,
     NzButtonModule,
     NzCardModule,
+    NzIconModule,
     NzSpinModule,
     NzTableModule,
     NzTagModule,
@@ -98,6 +102,11 @@ import {
                         </button>
                       } @else {
                         <span class="tenant-muted">{{ 'tenant.cannotSwitch' | t }}</span>
+                      }
+                      @if (canManage(row)) {
+                        <a nz-button nzType="link" nzSize="small" [routerLink]="membersLink(row)">
+                          <span nz-icon nzType="team"></span>{{ 'tenantMember.manage' | t }}
+                        </a>
                       }
                     </td>
                   </tr>
@@ -197,6 +206,15 @@ export class ProfileTenantsComponent implements OnInit {
 
   tenantName(row: TenantRow): string {
     return tenantNameOf(row);
+  }
+
+  /** 成员管理入口：系统管理员与成员本人所在的有效租户可进入 */
+  canManage(row: TenantRow): boolean {
+    return canManageMembers(row, this.data?.isSystemAdmin === true || this.userService.user()?.isSystemAdmin === true);
+  }
+
+  membersLink(row: TenantRow): string {
+    return tenantMembersLink(row.tenantId);
   }
 
   private async load() {

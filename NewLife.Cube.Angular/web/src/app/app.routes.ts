@@ -55,6 +55,16 @@ export const routes: Routes = [
         data: { title: '我的租户' },
       },
       {
+        path: 'admin/server',
+        loadComponent: () => import('./pages/admin/server-info.component').then(m => m.ServerInfoComponent),
+        data: { title: '服务器信息' },
+      },
+      {
+        path: 'admin/tenant/:id/members',
+        loadComponent: () => import('./pages/admin/tenant-member.component').then(m => m.TenantMemberComponent),
+        data: { title: '租户成员' },
+      },
+      {
         path: 'admin/role/:id/permission',
         loadComponent: () => import('./pages/admin/permission.component').then(m => m.PermissionComponent),
         data: { title: '角色权限' },
