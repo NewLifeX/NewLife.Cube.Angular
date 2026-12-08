@@ -2,7 +2,9 @@ import { Injectable } from '@angular/core';
 import { HttpParams } from '@angular/common/http';
 import type { ApiResponse, DataField, PageMeta } from '@newlifex/cube';
 import { ApiService } from './api.service';
-import type { PermissionNode, PermissionTreeResponse } from '../utils/permission-tree';
+import type { PermissionTreeResponse } from '../utils/permission-tree';
+
+/** 权限树响应（含受限标记）：租户管理员只能授予自己拥有的权限位 */
 
 /** 文件项（/api/Admin/File 返回） */
 export interface FileItem {
@@ -77,11 +79,19 @@ export class AdminService {
   }
 
   // ── 角色权限 ──
-  /** 权限树 */
-  async permissionTree(roleId: number): Promise<PermissionTreeResponse> {
-    const res = await this.client.get<ApiResponse<PermissionTreeResponse>>('/api/Admin/Role/PermissionTree', {
-      params: { roleId },
-    });
+  /**
+   * 权限树。
+   *
+   * 响应在 `{ role, tree }` 之外带 `restricted`：租户管理员只能改动自己拥有的权限位。
+   *
+   * @param roleId 角色编号
+   * @returns 角色、菜单树与受限标记
+   */
+  async permissionTree(roleId: number): Promise<PermissionTreeResponse & { restricted?: boolean }> {
+    const res = await this.client.get<ApiResponse<PermissionTreeResponse & { restricted?: boolean }>>(
+      '/api/Admin/Role/PermissionTree',
+      { params: { roleId } },
+    );
     return res.data?.data ?? {};
   }
 

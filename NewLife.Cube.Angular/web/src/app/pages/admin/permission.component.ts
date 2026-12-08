@@ -22,13 +22,16 @@ import {
   togglePermission,
   type PermissionEditNode,
 } from '../../utils/permission-tree';
+import { applyPermissionBatch, canGrantReadOnly, type PermissionBatch } from '../../utils/permission-batch';
 import { TranslatePipe } from '../../utils/translate.pipe';
 
 /**
- * 角色权限树（H-02）。
+ * 角色权限树（H-02 / SPA-49r）。
  *
  * 后端 `/api/Admin/Role/PermissionTree` 返回菜单树与权限位，前端按 6 个权限位
  * 逐节点勾选：父节点联动后代，任一后代勾选自动补父位。保存串格式 `资源Id#掩码`。
+ * 另提供「全部权限 / 只读权限 / 清空权限」整菜单快捷操作；`restricted` 为真
+ * （租户管理员）时只能改动自己拥有的权限位，并在页头说明。
  */
 @Component({
   selector: 'app-permission',
@@ -65,9 +68,25 @@ import { TranslatePipe } from '../../utils/translate.pipe';
         <nz-alert nzType="error" [nzMessage]="errorMessage" nzShowIcon style="margin-bottom: 16px"></nz-alert>
       }
 
+      @if (restricted) {
+        <nz-alert nzType="warning" [nzMessage]="'permission.restrictedHint' | t" nzShowIcon style="margin-bottom: 16px"></nz-alert>
+      }
+
       <nz-card nzSize="small">
         <nz-spin [nzSpinning]="loading">
           @if (flat.length) {
+            <div class="perm-toolbar">
+              <span class="perm-toolbar__label">{{ 'permission.batch' | t }}</span>
+              <button nz-button nzSize="small" type="button" (click)="applyBatch('all')">
+                <span nz-icon nzType="check-square"></span>{{ 'permission.grantAll' | t }}</button>
+              <button nz-button nzSize="small" type="button" [disabled]="!readable" (click)="applyBatch('read')">
+                <span nz-icon nzType="eye"></span>{{ 'permission.grantReadOnly' | t }}</button>
+              <button nz-button nzSize="small" type="button" nzDanger (click)="applyBatch('none')">
+                <span nz-icon nzType="stop"></span>{{ 'permission.revokeAll' | t }}</button>
+              @if (restricted) {
+                <span class="perm-toolbar__hint">{{ 'permission.restrictedHint' | t }}</span>
+              }
+            </div>
             <table class="perm-table">
               <thead>
                 <tr>
@@ -145,6 +164,21 @@ import { TranslatePipe } from '../../utils/translate.pipe';
         margin-left: var(--sp-2);
         font-size: var(--sp-1);
       }
+      .perm-toolbar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--sp-2);
+        margin-bottom: var(--sp-3);
+      }
+      .perm-toolbar__label {
+        color: var(--text-3);
+        font-size: var(--fs-caption);
+      }
+      .perm-toolbar__hint {
+        color: var(--text-3);
+        font-size: var(--fs-caption);
+      }
     `,
   ],
 })
@@ -157,6 +191,8 @@ export class PermissionComponent implements OnInit {
   loading = false;
   saving = false;
   errorMessage = '';
+  /** 受限模式（租户管理员）：只能改动自己拥有的权限位 */
+  restricted = false;
 
   constructor(
     private route: ActivatedRoute,
@@ -168,6 +204,11 @@ export class PermissionComponent implements OnInit {
 
   get grantedCount(): number {
     return this.flat.filter((node) => node.mask !== 0).length;
+  }
+
+  /** 是否存在可授权的查看位（决定「只读权限」是否可用） */
+  get readable(): boolean {
+    return canGrantReadOnly(this.roots);
   }
 
   async ngOnInit() {
@@ -185,6 +226,7 @@ export class PermissionComponent implements OnInit {
     try {
       const res = await this.admin.permissionTree(this.roleId);
       this.roleName = res.role?.name ?? '';
+      this.restricted = (res as { restricted?: unknown }).restricted === true;
       this.roots = buildPermissionTree(res.tree ?? []);
       this.flat = this.flatten(this.roots);
     } catch (error) {
@@ -210,6 +252,12 @@ export class PermissionComponent implements OnInit {
 
   toggle(nodeId: number, flag: number, checked: boolean) {
     this.roots = togglePermission(this.roots, nodeId, flag, checked);
+    this.flat = this.flatten(this.roots);
+  }
+
+  /** 整菜单快捷操作：全部权限 / 只读权限 / 清空权限 */
+  applyBatch(kind: PermissionBatch) {
+    this.roots = applyPermissionBatch(this.roots, kind, this.restricted);
     this.flat = this.flatten(this.roots);
   }
 

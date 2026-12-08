@@ -41,6 +41,7 @@ import { attachmentUrl, dictionaryText, multiText, widgetOf } from '../utils/tab
 import { FILE_ACCEPT, IMAGE_ACCEPT, sanitizeHtml, validateUpload } from '../utils/sanitize';
 import { compactJsonText, formatJsonText, isValidJsonText } from '../utils/json';
 import { TranslatePipe } from '../utils/translate.pipe';
+import { CronEditorComponent } from './cron-editor.component';
 
 interface SelectOption {
   value: string;
@@ -112,11 +113,14 @@ const ICON_CHOICES = [
     NzSwitchModule,
     NzTimePickerModule,
     NzTooltipModule,
+    CronEditorComponent,
     TranslatePipe,
   ],
   template: `
     @if (mode !== 'search' && field.readOnly) {
       <span class="readonly-value">{{ readonlyText }}</span>
+    } @else if (isCron) {
+      <app-cron-editor [value]="value" (valueChange)="valueChange.emit($event)"></app-cron-editor>
     } @else if (mode === 'search' && isBoolean) {
       <nz-radio-group [ngModel]="value ?? ''" (ngModelChange)="valueChange.emit($event)" nzButtonStyle="solid" nzSize="small" style="width: 100%">
         <label nz-radio-button nzValue="">{{ 'common.all' | t }}</label>
@@ -383,6 +387,11 @@ export class FieldInputComponent implements OnChanges {
 
   get isBoolean(): boolean {
     return widgetOf(this.field) === 'switch' || widgetOf(this.field) === 'checkbox';
+  }
+
+  /** Cron 字段（itemType=cron）使用专用编辑器，不得退化为纯文本框 */
+  get isCron(): boolean {
+    return (this.field?.itemType ?? '').trim().toLowerCase() === 'cron';
   }
 
   get isMulti(): boolean {
