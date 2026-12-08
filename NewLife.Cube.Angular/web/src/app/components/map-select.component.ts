@@ -11,8 +11,9 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NzSelectModule } from 'ng-zorro-antd/select';
+import type { DataField } from '@newlifex/cube';
 import { ApiService } from '../services/api.service';
-import type { MapProviderMeta } from '../utils/meta-extras';
+import { isNumericMapKey, type MapProviderMeta } from '../utils/meta-extras';
 import {
   mapSearchRequest,
   mergeSelectedMapOption,
@@ -67,6 +68,8 @@ export class MapSelectComponent implements OnInit, OnChanges, OnDestroy {
   @Input() value: number | string | null | undefined;
   /** 关联表信息（后端 mapProvider） */
   @Input() provider!: MapProviderMeta;
+  /** 关联字段元数据（可选，用于判断关联键类型 mapTypeName） */
+  @Input() field?: DataField;
   @Input() placeholder = '';
   @Input() disabled = false;
   @Output() valueChange = new EventEmitter<number | string | undefined>();
@@ -85,10 +88,16 @@ export class MapSelectComponent implements OnInit, OnChanges, OnDestroy {
     return value;
   }
 
+  /** 关联键是否整型：只有后端声明 mapTypeName 为整型才强转，字符串键原样提交 */
+  get numericKey(): boolean {
+    return isNumericMapKey(this.field as unknown as Record<string, unknown>);
+  }
+
   ngOnInit(): void {
     void this.load('');
   }
 
+  /** 清空选中项后清掉旧的 #编号 占位，避免回显残留 */
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['provider']) {
       this.options = [];
@@ -96,10 +105,18 @@ export class MapSelectComponent implements OnInit, OnChanges, OnDestroy {
       return;
     }
     if (!changes['value']) return;
+    this.syncSelected();
+  }
+
+  /** 按当前值同步选项：保留已选中项，清空时移除编号占位 */
+  private syncSelected(): void {
     const selected = this.selectedValue;
-    if (selected === undefined) return;
-    // 外部回填（如 URL 参数）但当前选项没有该键时，补一个编号占位
-    this.options = mergeSelectedMapOption(this.options, selected);
+    if (selected === undefined) {
+      this.options = this.options.filter((item) => !String(item.label).startsWith('#'));
+      return;
+    }
+    // 外部回填（如 URL 参数）但当前选项没有该键时，补一个编号占位（保留原标签优先）
+    this.options = mergeSelectedMapOption(this.options, selected, this.options);
   }
 
   ngOnDestroy(): void {
@@ -111,9 +128,13 @@ export class MapSelectComponent implements OnInit, OnChanges, OnDestroy {
       this.valueChange.emit(undefined);
       return;
     }
-    // 整型关联键按数字提交，避免后端反序列化失败
-    const number = Number(value);
-    this.valueChange.emit(Number.isFinite(number) && String(value).trim() !== '' ? number : value);
+    // 只有整型关联键才按数字提交，字符串键（编码、Guid）原样提交，避免后端反序列化失败
+    if (this.numericKey) {
+      const number = Number(value);
+      this.valueChange.emit(Number.isFinite(number) && String(value).trim() !== '' ? number : value);
+      return;
+    }
+    this.valueChange.emit(value);
   }
 
   onSearch(keyword: string): void {

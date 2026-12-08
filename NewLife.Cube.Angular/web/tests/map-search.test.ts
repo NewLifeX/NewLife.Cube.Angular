@@ -7,8 +7,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { DataField } from '@newlifex/cube';
+import { resolveColumnWidth } from '@newlifex/cube';
 import {
   hasDataSource,
+  isMappedField,
   isNumericType,
   mapProviderField,
   normalizeSearchValue,
@@ -34,6 +36,36 @@ const tenantField = {
 } as unknown as DataField;
 
 describe('搜索控件解析（SPA-20r）', () => {
+  /**
+   * 真实 `/meta` 字段形状（2026-12-08 实测 GET /api/Admin/UserOnline/meta）：
+   * mapField 与 mapProvider 同级，typeName 就是 Int32；关联表不大时另带 dataSource。
+   */
+  const realTenantField = {
+    name: 'TenantId',
+    displayName: '租户',
+    description: '租户',
+    typeName: 'Int32',
+    mapField: 'TenantId',
+    mapProvider: { entity: 'Tenant', key: 'Id', display: 'Name', table: 'Tenant' },
+    dataSource: { '1': '默认租户' },
+  } as unknown as DataField;
+
+  it('真实 /meta 形状（mapField + mapProvider 同级 + Int32）不会退化成数字区间', () => {
+    assert.equal(isMappedField(realTenantField), true);
+    // 有关联表数据源 → 下拉
+    assert.equal(resolveSearchControl(realTenantField), 'select');
+    // 大基数关联（后端不下发 dataSource）→ 远程模糊搜索
+    const { dataSource: _omit, ...big } = realTenantField as unknown as Record<string, unknown>;
+    assert.equal(resolveSearchControl(big as unknown as DataField), 'map');
+  });
+
+  it('旧版后端只有 mapField（无 mapProvider）也不会落入区间', () => {
+    const legacy = { name: 'RoleId', typeName: 'Int32', mapField: 'RoleId', mapTypeName: 'Int32' } as DataField;
+    assert.equal(isMappedField(legacy), true);
+    assert.equal(resolveSearchControl(legacy), 'map');
+    assert.equal(mapProviderOf(legacy as unknown as Record<string, unknown>)?.entity, 'Role');
+  });
+
   it('有 mapProvider 无 dataSource 的大基数外键走远程模糊搜索，而不是数字区间', () => {
     assert.equal(resolveSearchControl(tenantField), 'map');
     assert.equal(resolveSearchControl({ ...tenantField, ...{ kind: 'range', end: 'TenantIdTo' } } as DataField), 'map');
@@ -48,7 +80,7 @@ describe('搜索控件解析（SPA-20r）', () => {
     assert.equal(resolveSearchControl(field), 'select');
   });
 
-  it('无数据源、无映射的纯数值列不渲染搜索项；有数据源的数值列仍渲染', () => {
+  it('纯数值列无映射 → hidden；有数据源的数值列仍渲染', () => {
     assert.equal(isNumericType({ name: 'Count', typeName: 'Int32' }), true);
     assert.equal(resolveSearchControl({ name: 'Count', typeName: 'Int32' }), 'hidden');
     assert.equal(resolveSearchControl({ name: 'Level', typeName: 'Int32', dataSource: { '1': '高' } }), 'select');
@@ -124,4 +156,24 @@ describe('列宽区间（SPA-21s）', () => {
     assert.deepEqual(columnWidthRangeOf({ name: 'Name', columnMaxWidth: 200 }), { min: 1, max: 200 });
     assert.deepEqual(columnWidthRangeOf({ name: 'Name', minWidth: 150 }), { min: 150, max: 150 });
   });
+
+  it('有区间的列不再输出固定 width（由 min/max 撑开），未声明列保持原固定宽度', () => {
+    // 模拟动态页列宽逻辑：有区间 → width 必须为 null（否则主键/数值列的固定像素会压死区间）
+    const ranged = { name: 'Provider', minWidth: 120, columnMaxWidth: 240 } as DataField;
+    assert.ok(resolveColumnWidthRange(ranged));
+    assert.equal(styleWidthOf(ranged), null);
+    assert.equal(`${resolveColumnWidthRange(ranged)!.min}px`, '120px');
+    assert.equal(`${resolveColumnWidthRange(ranged)!.max}px`, '240px');
+
+    const plain = { name: 'Id', typeName: 'Int32', primaryKey: true } as DataField;
+    assert.equal(resolveColumnWidthRange(plain), undefined);
+    assert.equal(styleWidthOf(plain), '80px');
+  });
 });
+
+/** 复刻动态页 `columnStyleWidth` 的判定：有区间时不输出固定宽度 */
+function styleWidthOf(field: DataField): string | null {
+  if (resolveColumnWidthRange(field)) return null;
+  const width = resolveColumnWidth(field);
+  return width ? `${width}px` : null;
+}

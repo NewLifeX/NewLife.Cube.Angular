@@ -57,13 +57,33 @@ export function mapProviderField(field: DataField): MapProviderMeta | undefined 
 }
 
 /**
+ * 是否映射字段（外键）。
+ *
+ * 后端新版本同时下发 `mapField` 与 `mapProvider`；旧版本可能只给 `mapField`
+ * （有时配 `mapTypeName`）。任一存在都按关联处理，绝不退化成数字区间。
+ *
+ * @param field 搜索字段元数据
+ * @returns 是否外键
+ */
+export function isMappedField(field: DataField): boolean {
+  const source = field as unknown as Record<string, unknown>;
+  if (mapProviderOf(source)) return true;
+  const mapField = String(source['mapField'] ?? source['MapField'] ?? '').trim();
+  return mapField !== '';
+}
+
+/**
  * 解析搜索控件。
  *
  * 外键搜索项不得退化成「最小值/最大值」数字区间：
  * 1. 有 dataSource（关联表不大）→ 下拉，提交关联键；
  * 2. 有 mapProvider 无 dataSource（大基数关联）→ 远程模糊搜索，提交关联键；
- * 3. 无数据源、无映射的纯数值列 → 不渲染该搜索项；
- * 4. 其余沿用原有类型（区间 / 用户 / 布尔 / 下拉 / 文本）。
+ * 3. 只有 mapField、没有 mapProvider（旧版后端）→ 同样按关联处理，绝不落到区间；
+ * 4. 无数据源、无映射的纯数值列 → 不渲染该搜索项；
+ * 5. 其余沿用原有类型（区间 / 用户 / 布尔 / 下拉 / 文本）。
+ *
+ * 映射判断必须排在任何区间/数值判断之前：真实 `/meta` 中映射字段的 `typeName` 就是
+ * `Int32`，先判数值会把外键当成数字区间。
  *
  * @param field 搜索字段元数据
  * @returns 搜索控件类型
@@ -71,11 +91,8 @@ export function mapProviderField(field: DataField): MapProviderMeta | undefined 
 export function resolveSearchControl(field: DataField): SearchControl {
   if (isKeywordField(field)) return 'text';
 
-  // 外键映射优先于数值类型判断，否则会先命中数字区间
-  const mapping = mapProviderField(field);
-  if (mapping && hasDataSource(field))
-    return (field.itemType ?? '').toLowerCase() === 'multipleselect' || field.multiple ? 'select' : 'select';
-  if (mapping) return 'map';
+  // 外键映射优先于任何区间/数值判断，否则会先命中数字区间
+  if (isMappedField(field)) return hasDataSource(field) ? 'select' : 'map';
 
   if (isUserField(field)) return 'user';
   if (isRangeField(field)) return 'range';

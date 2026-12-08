@@ -28,6 +28,7 @@ import { NzIconModule } from 'ng-zorro-antd/icon';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzPopconfirmModule } from 'ng-zorro-antd/popconfirm';
+import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzSpaceModule } from 'ng-zorro-antd/space';
 import { NzSpinModule } from 'ng-zorro-antd/spin';
 import { NzSwitchModule } from 'ng-zorro-antd/switch';
@@ -182,6 +183,7 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
     NzInputModule,
     NzModalModule,
     NzPopconfirmModule,
+    NzSelectModule,
     NzSpaceModule,
     NzSpinModule,
     NzSwitchModule,
@@ -279,13 +281,22 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                     }
                     @case ('map') {
                       @if (mapProviderOf(field); as provider) {
-                        <app-map-select [value]="searchForm[field.name]" [provider]="provider"
+                        <app-map-select [value]="searchForm[field.name]" [provider]="provider" [field]="field"
                           (valueChange)="onSearchValueChange(field, $event)"></app-map-select>
                       }
                     }
                     @case ('user') {
                       <app-user-search-select [value]="searchForm[field.name]"
                         (valueChange)="onSearchValueChange(field, $event)"></app-user-search-select>
+                    }
+                    @case ('select') {
+                      <nz-select [ngModel]="searchForm[field.name]" (ngModelChange)="onSearchValueChange(field, $event)"
+                        nzAllowClear nzShowSearch style="width: 100%"
+                        [nzPlaceHolder]="('common.selectPrefix' | t) + (field.displayName || field.name)">
+                        @for (option of dataSourceOptions(field); track option.value) {
+                          <nz-option [nzValue]="option.value" [nzLabel]="option.label"></nz-option>
+                        }
+                      </nz-select>
                     }
                     @default {
                       <app-field-input [field]="field" [value]="searchForm[field.name]" mode="search"
@@ -471,8 +482,9 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
               }
               @for (field of displayFields; track field.name) {
                 <th
-                  [style.width]="columnWidthPx(field) || (logRoleOf(field) === 'conclusion' ? '96px' : logRoleOf(field) === 'detail' ? '420px' : null)"
+                  [style.width]="columnStyleWidth(field)"
                   [style.min-width]="columnMinWidthPx(field)"
+                  [style.max-width]="columnMaxWidthPx(field)"
                   [nzAlign]="columnAlign(field)"
                   [nzLeft]="field.fixed === 'left'"
                   [nzRight]="field.fixed === 'right'"
@@ -491,8 +503,10 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                 }
                 @for (field of displayFields; track field.name; let first = $first) {
                   <td [ngClass]="cellCss(field, row)" [nzAlign]="columnAlign(field)" [nzLeft]="field.fixed === 'left'" [nzRight]="field.fixed === 'right'"
-                    [style.width]="columnWidthPx(field) || (logRoleOf(field) === 'conclusion' ? '96px' : logRoleOf(field) === 'detail' ? '420px' : null)"
-                    [style.min-width]="columnMinWidthPx(field)">
+                    [style.width]="columnStyleWidth(field)"
+                    [style.min-width]="columnMinWidthPx(field)"
+                    [style.max-width]="columnMaxWidthPx(field)"
+                    [title]="columnTooltip(field, row)">
                     @if (first && treeField) {
                       <span [style.padding-left.px]="(row['__depth'] || 0) * 16">
                         @if (row['__hasChildren']) {
@@ -1160,6 +1174,9 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   ngOnInit() {
     this.routeSub = this.route.url.subscribe((segments) => {
       this.dirty = false;
+      // 路由或查询参数变化时丢弃上一页的预填值，避免 tenantId 串到其它实体页
+      this.queryAppliedFor = '';
+      this.addQueryDefaults = {};
       this.typePath = '/' + segments.map((s) => s.path).join('/');
       this.degrade = null;
       this.pageIndex = 1;
@@ -1352,13 +1369,14 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
 
   /** 首次加载某页面时把 URL 查询参数回填到搜索表单（如工作台跳转带 userId/dtStart） */
   private applyQuerySearchValues() {
+    // 新增表单预填每次加载都重新计算，不参与 queryAppliedFor 早退（同一实体不同 tenantId 也要更新）
+    const query = this.route.snapshot.queryParams as Record<string, unknown>;
+    this.addQueryDefaults = query ? queryDefaults(this.addFields, query) : {};
+
     if (this.queryAppliedFor === this.typePath) return;
     this.queryAppliedFor = this.typePath;
-    const query = this.route.snapshot.queryParams as Record<string, unknown>;
     if (!query || !Object.keys(query).length) return;
     const values = mapQueryParamsToSearchValues(this.searchFields, query);
-    // 新增表单的查询参数预填（如租户关系页带 tenantId 进入）
-    this.addQueryDefaults = queryDefaults(this.addFields, query);
     if (Object.keys(values).length) this.searchForm = { ...this.searchForm, ...values };
   }
 
@@ -1724,10 +1742,49 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     return width ? `${width}px` : null;
   }
 
+  /**
+   * 列宽（固定像素）。
+   *
+   * 声明了列宽区间的列必须交给 `min-width`/`max-width` 由表格按内容撑开，
+   * 不能再输出固定 `width`——否则主键/时间/数值列的固定像素会把区间压死。
+   *
+   * @param field 列表字段
+   * @returns 固定宽度样式；有区间或自适应时返回 null
+   */
+  columnStyleWidth(field: DataField): string | null {
+    if (resolveColumnWidthRange(field)) return null;
+    const width = this.columnWidthPx(field);
+    if (width) return width;
+    const role = this.logRoleOf(field);
+    if (role === 'conclusion') return '96px';
+    if (role === 'detail') return '420px';
+    return null;
+  }
+
   /** 列宽区间的最小宽度；未声明的列返回 null，交给原有固定宽度 */
   columnMinWidthPx(field: DataField): string | null {
     const range = resolveColumnWidthRange(field);
     return range ? `${range.min}px` : null;
+  }
+
+  /** 列宽区间的最大宽度；超过上限由单元格省略并可悬浮查看全文 */
+  columnMaxWidthPx(field: DataField): string | null {
+    const range = resolveColumnWidthRange(field);
+    return range ? `${range.max}px` : null;
+  }
+
+  /**
+   * 单元格悬浮全文。
+   *
+   * 只在声明了区间的列上生效（超长会省略），未声明的列保持原有渲染。
+   *
+   * @param field 列表字段
+   * @param row 行数据
+   * @returns 悬浮文本；无需悬浮时 null
+   */
+  columnTooltip(field: DataField, row: Record<string, any>): string | null {
+    if (!resolveColumnWidthRange(field)) return null;
+    return this.fieldText(field, row) || null;
   }
 
   /** 搜索控件分流（外键模糊搜索 / 纯数值隐藏 / 区间 / 用户 / 默认） */
@@ -1738,6 +1795,25 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   /** 外键映射信息 */
   mapProviderOf(field: DataField) {
     return mapProviderField(field);
+  }
+
+  /**
+   * 数据源下拉选项。
+   *
+   * 直接取后端 `dataSource`（{ 值: 标签 }），不依赖 `widgetOf` 推断；提交关联键。
+   *
+   * @param field 搜索字段
+   * @returns 下拉选项
+   */
+  dataSourceOptions(field: DataField): { value: string; label: string }[] {
+    const source = field.dataSource;
+    if (!source || typeof source !== 'object') return [];
+    return Object.entries(source).map(([value, label]) => ({
+      value,
+      label: typeof label === 'object' && label
+        ? String((label as { text?: unknown; name?: unknown }).text ?? (label as { name?: unknown }).name ?? value)
+        : String(label ?? value),
+    }));
   }
 
   /** 日志审计列角色 */

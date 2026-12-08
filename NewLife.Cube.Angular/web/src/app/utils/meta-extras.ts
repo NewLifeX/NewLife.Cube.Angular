@@ -43,18 +43,20 @@ function positive(value: unknown): number | undefined {
 /**
  * 解析关联表信息。
  *
- * 只保留至少含实体名的映射；缺少 key/display 时交给消费方按默认值兜底。
+ * 真实 `/meta` 中 `mapProvider` 与 `mapField` 同级，值为 `{entity,key,display,table}`；
+ * 兼容上游曾用过的 `provider` / `table` 别名写法。只要求实体名非空，其余字段缺失时
+ * 由消费方按默认值兜底——宁可解析出一个「不完整映射」，也不能让外键退化成数字区间。
  *
  * @param field 字段元数据
  * @returns 归一后的映射信息；无映射时返回 undefined
  */
 export function mapProviderOf(field: Record<string, unknown> | null | undefined): MapProviderMeta | undefined {
-  const raw = pickRaw(field, 'mapProvider') ?? pickRaw(field, 'MapProvider');
-  if (!raw || typeof raw !== 'object') return undefined;
+  const raw = pickRaw(field, 'mapProvider') ?? pickRaw(field, 'MapProvider') ?? pickRaw(field, 'provider');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return withMapFallback(field, undefined);
 
   const source = raw as Record<string, unknown>;
   const entity = String(pickRaw(source, 'entity') ?? '').trim();
-  if (!entity) return undefined;
+  if (!entity) return withMapFallback(field, undefined);
 
   return {
     entity,
@@ -62,6 +64,28 @@ export function mapProviderOf(field: Record<string, unknown> | null | undefined)
     display: String(pickRaw(source, 'display') ?? '').trim() || undefined,
     table: String(pickRaw(source, 'table') ?? '').trim() || undefined,
   };
+}
+
+/**
+ * 旧版后端只有 `mapField` 时的降级映射。
+ *
+ * 用关联键名推导实体（如 TenantId → Tenant），实体名优先取 `mapTypeName` 派生的
+ * 名称，最后回退到表名；无法推导时返回一个仅含表名的空壳，由调用方决定是否渲染。
+ *
+ * @param field 字段元数据
+ * @param provider 已解析的映射（为空时才降级）
+ * @returns 映射信息或 undefined
+ */
+function withMapFallback(
+  field: Record<string, unknown> | null | undefined,
+  provider: MapProviderMeta | undefined,
+): MapProviderMeta | undefined {
+  if (provider) return provider;
+  const mapField = String(pickRaw(field, 'mapField') ?? pickRaw(field, 'MapField') ?? '').trim();
+  if (!mapField) return undefined;
+  // 关联键 TenantId → Tenant；RoleId → Role。没有实体名时至少保留一个可用的映射壳
+  const entity = mapField.replace(/Id$/i, '') || mapField;
+  return { entity, key: 'Id' };
 }
 
 /**
@@ -86,14 +110,13 @@ export function columnWidthRangeOf(field: Record<string, unknown> | null | undef
 /**
  * 映射字段的关联键类型是否为整数。
  *
- * 后端在映射字段上给 `mapTypeName`（如 RoleId → Int32）；缺失时按名称猜常见编号字段。
+ * 只信后端下发的 `mapTypeName`（如 RoleId → Int32）。缺失时不猜测：
+ * 名称以 Id 结尾也可能是字符串外键（租户编码、应用编码），强转会悄悄丢精度。
  *
  * @param field 字段元数据
- * @returns 关联键是否按整数提交
+ * @returns 关联键是否按整数提交（无法确定时 false，按原值提交）
  */
 export function isNumericMapKey(field: Record<string, unknown> | null | undefined): boolean {
-  const typeName = String(pickRaw(field, 'mapTypeName') ?? '').toLowerCase();
-  if (typeName) return /^(int|long|short|byte|uint)/.test(typeName);
-  const name = String(pickRaw(field, 'name') ?? '');
-  return /id$/i.test(name);
+  const typeName = String(pickRaw(field, 'mapTypeName') ?? '').trim().toLowerCase();
+  return /^(int|long|short|byte|uint)/.test(typeName);
 }
