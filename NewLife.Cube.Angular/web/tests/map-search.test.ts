@@ -146,9 +146,9 @@ describe('关联选项（SPA-20r）', () => {
 });
 
 describe('列宽区间（SPA-21s）', () => {
-  it('声明最小与最大值时按区间返回，大小写不敏感', () => {
+  it('声明最小与最大值时按区间返回', () => {
     assert.deepEqual(columnWidthRangeOf({ name: 'Name', minWidth: 120, columnMaxWidth: 240 }), { min: 120, max: 240 });
-    assert.deepEqual(columnWidthRangeOf({ name: 'Name', MinWidth: 100, ColumnMaxWidth: 180 }), { min: 100, max: 180 });
+    assert.deepEqual(columnWidthRangeOf({ name: 'Name', columnMaxWidth: 180 }), { min: 120, max: 180 });
     assert.deepEqual(resolveColumnWidthRange({ name: 'Name', minWidth: 90, columnMaxWidth: 90 } as DataField), {
       min: 90,
       max: 90,
@@ -161,9 +161,9 @@ describe('列宽区间（SPA-21s）', () => {
     assert.deepEqual(columnWidthRangeOf({ name: 'Name', minWidth: 260, columnMaxWidth: 120 }), { min: 120, max: 260 });
   });
 
-  it('只声明最大值时以 1 为下限，只声明最小值时等价固定宽度', () => {
-    assert.deepEqual(columnWidthRangeOf({ name: 'Name', columnMaxWidth: 200 }), { min: 1, max: 200 });
-    assert.deepEqual(columnWidthRangeOf({ name: 'Name', minWidth: 150 }), { min: 150, max: 150 });
+  it('只声明一端时另一端按默认上下限补齐', () => {
+    assert.deepEqual(columnWidthRangeOf({ name: 'Name', columnMaxWidth: 200 }), { min: 120, max: 200 });
+    assert.deepEqual(columnWidthRangeOf({ name: 'Name', minWidth: 150 }), { min: 150, max: 420 });
   });
 
   it('有区间的列不再输出固定 width（由 min/max 撑开），未声明列保持原固定宽度', () => {

@@ -5,6 +5,8 @@
  * 需要下发 PascalCase 或 camelCase，因此统一在这里做大小写不敏感读取，避免各处各写一套。
  */
 
+import { resolveWidthRange } from '@newlifex/cube';
+
 /** 关联表信息（后端 `/meta` 的 `mapProvider`） */
 export interface MapProviderMeta {
   /** 实体名，如 User / Tenant / Department */
@@ -91,21 +93,18 @@ function withMapFallback(
 /**
  * 解析列宽区间。
  *
- * 只声明了最大值时以 1 为下限；只声明了最小值时视为固定宽度（区间相等即等价固定宽度，
- * 与清单「声明区间的列切到 auto 列宽」一致，未声明的列保持原宽度）。
- * 区间倒挂时交换两端，避免把非法配置传给表格。
+ * 区间归一已上收到 `@newlifex/cube`：单端补齐默认上下限、写反自动交换。
+ * 本皮肤保留历史导出名与返回结构。
  *
  * @param field 列表字段元数据
  * @returns 列宽区间；两值都未声明时返回 undefined
  */
 export function columnWidthRangeOf(field: Record<string, unknown> | null | undefined): ColumnWidthRange | undefined {
-  const min = positive(pickRaw(field, 'minWidth') ?? pickRaw(field, 'MinWidth'));
-  const max = positive(pickRaw(field, 'columnMaxWidth') ?? pickRaw(field, 'ColumnMaxWidth'));
-  if (min === undefined && max === undefined) return undefined;
-  if (min === undefined) return { min: 1, max: max! };
-  if (max === undefined) return { min, max: min };
-  return min <= max ? { min, max } : { min: max, max: min };
+  if (!field) return undefined;
+  const range = resolveWidthRange(field as never);
+  return range ? { min: range.min, max: range.max } : undefined;
 }
+
 
 /**
  * 映射字段的关联键类型是否为整数。
