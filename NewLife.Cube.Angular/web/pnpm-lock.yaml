@@ -39,8 +39,8 @@ importers:
         specifier: ^22.1.1
         version: 22.1.1(@angular/common@22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)(zone.js@0.16.3))(rxjs@7.8.2))(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)(zone.js@0.16.3))(@angular/platform-browser@22.3.2(@angular/animations@22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)(zone.js@0.16.3)))(@angular/common@22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)(zone.js@0.16.3))(rxjs@7.8.2))(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)(zone.js@0.16.3)))(rxjs@7.8.2)
       '@newlifex/cube':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.3.0-beta.20261209101515
+        version: 0.3.0-beta.20261209101515
       echarts:
         specifier: ^6.1.0
         version: 6.1.0
@@ -947,8 +947,8 @@ packages:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3
 
-  '@newlifex/cube@0.2.0':
-    resolution: {integrity: sha512-5TPNP7EN6dYBa3Z9rbBwRX+MLeN4GINBE5rqWbhMyycrDDsuR1TutMc4tIRCxALicJxzG4ZgWYXweqPCiGUEQg==}
+  '@newlifex/cube@0.3.0-beta.20261209101515':
+    resolution: {integrity: sha512-hyGx6dldJ1j8MnKj2yqnUSCzhxQZUVBR9ceqVN0ZkyviziO6YQsj+UXvkzxsi5dcs777Fju3hO2Glmt4ynvTaw==}
     peerDependencies:
       pinia: '>=2.0.0'
       vue: '>=3.0.0'
@@ -3402,7 +3402,7 @@ snapshots:
       '@tybys/wasm-util': 0.10.5
     optional: true
 
-  '@newlifex/cube@0.2.0':
+  '@newlifex/cube@0.3.0-beta.20261209101515':
     dependencies:
       axios: 1.22.0
       qs: 6.17.1
