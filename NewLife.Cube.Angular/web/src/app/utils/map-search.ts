@@ -7,6 +7,13 @@
  * - 保留当前选中项，避免回显变成裸编号。
  */
 
+import {
+  MAP_SEARCH_LIMIT,
+  buildMapSearchRequest,
+  extractMapRows,
+  isUserProvider as isUserProviderShared,
+  toMapOption as toMapOptionShared,
+} from '@newlifex/cube';
 import type { MapProviderMeta } from './meta-extras.ts';
 
 /** 下拉选项 */
@@ -15,16 +22,23 @@ export interface MapOption {
   label: string;
 }
 
-/** 关联表是否是用户实体（走专用模糊检索接口） */
+/**
+ * 关联表是否是用户实体（走专用模糊检索接口）。
+ *
+ * 判定已上收到 `@newlifex/cube`。
+ *
+ * @param provider 关联表信息
+ * @returns 用户实体返回 true
+ */
 export function isUserProvider(provider: MapProviderMeta | null | undefined): boolean {
-  return (provider?.entity ?? '').trim().toLowerCase() === 'user';
+  return isUserProviderShared(provider as { entity?: string } | null | undefined);
 }
 
 /**
  * 检索地址与参数。
  *
- * 用户实体在 `/Cube/UserSearch`（Admin 区域，`key` 参数）；其它实体按共享层约定
- * 走标准列表接口 `/api/{entity}`，关键字参数 `q`，取前 20 条。
+ * 关键字参数名与条数上限取共享包口径（统一 `key`）；接口地址按区域拼 `/api/{area}/{entity}`，
+ * 用户实体走 `/Cube/UserSearch`。
  *
  * @param provider 关联表信息
  * @param keyword 关键字（可为空，表示取默认前若干条）
@@ -34,29 +48,20 @@ export function mapSearchRequest(
   provider: MapProviderMeta,
   keyword: string,
 ): { url: string; params: Record<string, unknown> } {
-  const text = (keyword ?? '').trim();
-  if (isUserProvider(provider)) {
-    return { url: '/Cube/UserSearch', params: text ? { key: text } : {} };
-  }
-  const entity = (provider.entity ?? '').trim();
-  return {
-    url: `/api/${entity}`,
-    params: text ? { q: text, pageSize: 20 } : { pageSize: 20 },
-  };
-}
+  const shared = buildMapSearchRequest(provider as never, keyword);
+  if (isUserProvider(provider)) return { url: shared.url, params: shared.params };
 
-/** 从行中按字段名取值（后端默认 PascalCase，兼容 camelCase） */
-function read(row: Record<string, unknown>, name: string): unknown {  if (name in row) return row[name];
-  const lower = name.toLowerCase();
-  for (const key of Object.keys(row))
-    if (key.toLowerCase() === lower) return row[key];
-  return undefined;
+  // 共享包已按后端下发的 area 拼好 /api/{area}/{entity}，这里只处理历史形态：
+  // 实体名本身带区域前缀（Admin/Tenant）时按原样使用
+  const raw = (provider.entity ?? '').trim().replace(/^\/+/, '').replace(/^api\//i, '');
+  const url = raw.includes('/') ? `/api/${raw}` : shared.url;
+  return { url, params: shared.params };
 }
 
 /**
  * 行 → 下拉选项。
  *
- * 关联键缺失时返回 null；显示名按 `display` → `displayName` → `name` → 主键顺序回退。
+ * 键与显示字段的归一走共享包；本皮肤额外认 `code` 作为显示字段的兜底。
  *
  * @param row 列表行
  * @param provider 关联表信息
@@ -64,27 +69,20 @@ function read(row: Record<string, unknown>, name: string): unknown {  if (name i
  */
 export function toMapOption(row: Record<string, unknown> | null | undefined, provider: MapProviderMeta): MapOption | null {
   if (!row || typeof row !== 'object') return null;
-
-  const keyName = provider.key || 'Id';
-  const raw = read(row, keyName) ?? read(row, 'id') ?? read(row, 'Id');
-  if (raw === undefined || raw === null || raw === '') return null;
-
-  const displayName = provider.display || '';
-  const label =
-    (displayName ? read(row, displayName) : undefined) ??
-    read(row, 'displayName') ??
-    read(row, 'name') ??
-    read(row, 'code') ??
-    raw;
-
-  return { value: raw as number | string, label: String(label ?? raw) };
+  const one = toMapOptionShared(provider as never, row);
+  return one ? { value: one.value, label: one.label } : null;
 }
 
-/** 统一响应信封：兼容 `{ data: [...] }` 与直接数组 */
+/**
+ * 统一响应信封：兼容 `{ data: [...] }`、`{ data: { data: [...] } }` 与直接数组。
+ *
+ * 实现已上收到 `@newlifex/cube`。
+ *
+ * @param body 接口响应体
+ * @returns 行数组
+ */
 export function unwrapMapRows(body: unknown): Record<string, unknown>[] {
-  if (Array.isArray(body)) return body as Record<string, unknown>[];
-  const data = (body as { data?: unknown } | null | undefined)?.data;
-  return Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+  return extractMapRows(body);
 }
 
 /**
@@ -98,7 +96,7 @@ export function toMapOptions(body: unknown, provider: MapProviderMeta): MapOptio
   return unwrapMapRows(body)
     .map((row) => toMapOption(row, provider))
     .filter((item): item is MapOption => item != null)
-    .slice(0, 20);
+    .slice(0, MAP_SEARCH_LIMIT);
 }
 
 /**

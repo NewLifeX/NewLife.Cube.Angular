@@ -108,10 +108,19 @@ describe('关联选项（SPA-20r）', () => {
   it('用户实体走专用模糊接口，其它实体走标准列表接口并取前 20 条', () => {
     assert.equal(isUserProvider({ entity: 'User' }), true);
     assert.deepEqual(mapSearchRequest({ entity: 'User' }, 'adm'), { url: '/Cube/UserSearch', params: { key: 'adm' } });
-    assert.deepEqual(mapSearchRequest({ entity: 'Tenant' }, '  '), { url: '/api/Tenant', params: { pageSize: 20 } });
+    // 未下发 area 时按 Admin 兜底；关键字统一用 key（实测 q=xxx 在多数实体上得 0 行）
+    assert.deepEqual(mapSearchRequest({ entity: 'Tenant' }, '  '), {
+      url: '/api/Admin/Tenant',
+      params: { pageSize: 20 },
+    });
     assert.deepEqual(mapSearchRequest({ entity: 'Department' }, 'dev'), {
-      url: '/api/Department',
-      params: { q: 'dev', pageSize: 20 },
+      url: '/api/Admin/Department',
+      params: { key: 'dev', pageSize: 20 },
+    });
+    // 后端下发的 area 优先
+    assert.deepEqual(mapSearchRequest({ entity: 'Area', area: 'Cube' }, 'gd'), {
+      url: '/api/Cube/Area',
+      params: { key: 'gd', pageSize: 20 },
     });
   });
 
