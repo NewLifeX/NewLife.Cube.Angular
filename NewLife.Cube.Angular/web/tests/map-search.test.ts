@@ -147,9 +147,9 @@ describe('关联选项（SPA-20r）', () => {
 
 describe('列宽区间（SPA-21s）', () => {
   it('声明最小与最大值时按区间返回', () => {
-    assert.deepEqual(columnWidthRangeOf({ name: 'Name', minWidth: 120, columnMaxWidth: 240 }), { min: 120, max: 240 });
-    assert.deepEqual(columnWidthRangeOf({ name: 'Name', columnMaxWidth: 180 }), { min: 120, max: 180 });
-    assert.deepEqual(resolveColumnWidthRange({ name: 'Name', minWidth: 90, columnMaxWidth: 90 } as DataField), {
+    assert.deepEqual(columnWidthRangeOf({ name: 'Name', minWidth: 120, maxWidth: 240 }), { min: 120, max: 240 });
+    assert.deepEqual(columnWidthRangeOf({ name: 'Name', maxWidth: 180 }), { min: 120, max: 180 });
+    assert.deepEqual(resolveColumnWidthRange({ name: 'Name', minWidth: 90, maxWidth: 90 } as DataField), {
       min: 90,
       max: 90,
     });
@@ -157,18 +157,18 @@ describe('列宽区间（SPA-21s）', () => {
 
   it('未声明的列返回 undefined（保持原宽度），倒挂区间自动交换', () => {
     assert.equal(columnWidthRangeOf({ name: 'Name' }), undefined);
-    assert.equal(columnWidthRangeOf({ name: 'Name', minWidth: 0, columnMaxWidth: '' }), undefined);
-    assert.deepEqual(columnWidthRangeOf({ name: 'Name', minWidth: 260, columnMaxWidth: 120 }), { min: 120, max: 260 });
+    assert.equal(columnWidthRangeOf({ name: 'Name', minWidth: 0, maxWidth: '' }), undefined);
+    assert.deepEqual(columnWidthRangeOf({ name: 'Name', minWidth: 260, maxWidth: 120 }), { min: 120, max: 260 });
   });
 
   it('只声明一端时另一端按默认上下限补齐', () => {
-    assert.deepEqual(columnWidthRangeOf({ name: 'Name', columnMaxWidth: 200 }), { min: 120, max: 200 });
+    assert.deepEqual(columnWidthRangeOf({ name: 'Name', maxWidth: 200 }), { min: 120, max: 200 });
     assert.deepEqual(columnWidthRangeOf({ name: 'Name', minWidth: 150 }), { min: 150, max: 420 });
   });
 
   it('有区间的列不再输出固定 width（由 min/max 撑开），未声明列保持原固定宽度', () => {
     // 模拟动态页列宽逻辑：有区间 → width 必须为 null（否则主键/数值列的固定像素会压死区间）
-    const ranged = { name: 'Provider', minWidth: 120, columnMaxWidth: 240 } as DataField;
+    const ranged = { name: 'Provider', minWidth: 120, maxWidth: 240 } as DataField;
     assert.ok(resolveColumnWidthRange(ranged));
     assert.equal(styleWidthOf(ranged), null);
     assert.equal(`${resolveColumnWidthRange(ranged)!.min}px`, '120px');

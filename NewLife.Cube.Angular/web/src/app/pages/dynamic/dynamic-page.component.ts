@@ -484,7 +484,7 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                 <th
                   [style.width]="columnStyleWidth(field)"
                   [style.min-width]="columnMinWidthPx(field)"
-                  [style.max-width]="columnMaxWidthPx(field)"
+                  [style.max-width]="columnMaxPx(field)"
                   [nzAlign]="columnAlign(field)"
                   [nzLeft]="field.fixed === 'left'"
                   [nzRight]="field.fixed === 'right'"
@@ -505,7 +505,7 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                   <td [ngClass]="cellCss(field, row)" [nzAlign]="columnAlign(field)" [nzLeft]="field.fixed === 'left'" [nzRight]="field.fixed === 'right'"
                     [style.width]="columnStyleWidth(field)"
                     [style.min-width]="columnMinWidthPx(field)"
-                    [style.max-width]="columnMaxWidthPx(field)"
+                    [style.max-width]="columnMaxPx(field)"
                     [title]="columnTooltip(field, row)">
                     @if (first && treeField) {
                       <span [style.padding-left.px]="(row['__depth'] || 0) * 16">
@@ -1768,7 +1768,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   }
 
   /** 列宽区间的最大宽度；超过上限由单元格省略并可悬浮查看全文 */
-  columnMaxWidthPx(field: DataField): string | null {
+  columnMaxPx(field: DataField): string | null {
     const range = resolveColumnWidthRange(field);
     return range ? `${range.max}px` : null;
   }
