@@ -554,7 +554,8 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   /** 正在登录的租户提示；后端 loginShowTenant 且解析到租户时非空 */
   get loginTenantTip(): string {
-    const cfg = this.loginConfig;
+    // 共享包 LoginConfig 类型尚未含租户字段，按后端契约断言（共享包已补，待发版）
+    const cfg = this.loginConfig as (LoginConfig & { loginShowTenant?: boolean; tenantName?: string | null }) | null;
     if (!cfg?.loginShowTenant || !cfg.tenantName) return '';
     return translate('login.signingIn', this.appService.language(), cfg.tenantName);
   }
