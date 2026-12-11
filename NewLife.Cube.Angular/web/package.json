@@ -22,7 +22,7 @@
     "@angular/platform-browser-dynamic": "^22.3.2",
     "@angular/router": "^22.3.2",
     "@ant-design/icons-angular": "^22.1.1",
-    "@newlifex/cube": "0.3.0-beta.20261209101515",
+    "@newlifex/cube": "file:C:/X/NewLife.Cube/packages/cube",
     "echarts": "^6.1.0",
     "ng-zorro-antd": "^22.2.1",
     "rxjs": "^7.8.2",

@@ -30,6 +30,7 @@ import {
 import { extractCaptchaChallenge, extractMfaChallenge, resolveError } from '../../utils/http';
 import { hasOAuthCallback, parseOAuthCallback } from '../../utils/oauth';
 import { TranslatePipe } from '../../utils/translate.pipe';
+import { translate } from '../../utils/i18n';
 
 const MFA_TOKEN_KEY = 'cube.angular.mfaToken';
 
@@ -141,6 +142,10 @@ const MFA_TOKEN_KEY = 'cube.angular.mfaToken';
                         </div>
                       </nz-form-control>
                     </nz-form-item>
+                  }
+                  <!-- 多租户：明确告知正在登录哪个租户（后端已用 EnableTenant && LoginShowTenant 合成该开关） -->
+                  @if (loginTenantTip) {
+                    <nz-alert nzType="info" [nzMessage]="loginTenantTip" nzShowIcon class="mb-4" data-testid="login-tenant-tip" />
                   }
                   @if (abilities.enableTenant) {
                     <nz-form-item>
@@ -543,6 +548,16 @@ export class LoginComponent implements OnInit, OnDestroy {
   captchaCode = '';
   remember = false;
   tenantCode = '';
+
+  /** 登录配置（/Auth/LoginConfig），用于租户提示等 */
+  loginConfig: LoginConfig | null = null;
+
+  /** 正在登录的租户提示；后端 loginShowTenant 且解析到租户时非空 */
+  get loginTenantTip(): string {
+    const cfg = this.loginConfig;
+    if (!cfg?.loginShowTenant || !cfg.tenantName) return '';
+    return translate('login.signingIn', this.appService.language(), cfg.tenantName);
+  }
 
   smsAccount = '';
   smsCode = '';
