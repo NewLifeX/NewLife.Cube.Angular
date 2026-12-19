@@ -1,4 +1,4 @@
-# NewLife.Cube.Angular - Angular 19 + NG-ZORRO skin for NewLife.Cube
+# NewLife.Cube.Angular - Angular 22 + NG-ZORRO skin for NewLife.Cube
 
 ![GitHub License](https://img.shields.io/github/license/NewLifeX/NewLife.Cube.Angular?logo=github)
 ![Nuget Downloads](https://img.shields.io/nuget/dt/newlife.cube.angular?logo=nuget)
@@ -10,9 +10,9 @@
 🌐 [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Español](README.es.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [한국어](README.ko.md) | [العربية](README.ar.md)
 <!-- lang:end -->
 
-The **Angular skin** for the third-generation Web API front end of Cube (NewLife.Cube), delivered as a standalone NuGet package and repository. Built with **Angular 19 + NG-ZORRO**, it renders metadata-driven lists and forms and follows the Cube skin design specification.
+The **Angular skin** for the third-generation Web API front end of Cube (NewLife.Cube), delivered as a standalone NuGet package and repository. Built with **Angular 22 + NG-ZORRO**, it renders metadata-driven lists and forms and follows the Cube skin design specification.
 
-**Contents**: [Highlights](#highlights) · [Documentation](#documentation) · [Quick Start](#quick-start) · [Local Development](#local-development) · [Build and Test](#build-and-test) · [Release](#release) · [Related repositories](#related-repositories) · [Ecosystem Map](#ecosystem-map) · [Team](#team) · [License](#license)
+**Contents**: [Highlights](#highlights) · [Screenshots](#screenshots) · [Documentation](#documentation) · [Quick Start](#quick-start) · [Local Development](#local-development) · [Build and Test](#build-and-test) · [Release](#release) · [Related repositories](#related-repositories) · [Ecosystem Map](#ecosystem-map) · [Team](#team) · [License](#license)
 
 ## Highlights
 
@@ -21,7 +21,33 @@ The **Angular skin** for the third-generation Web API front end of Cube (NewLife
 - Shared npm core: uses `@newlifex/cube` for API, page logic, field mapping and auth; the framework-agnostic core is shared by all Cube skins.
 - Skin switching: Cube auto-discovers referenced skin packages; switch with the `SpaSkin` setting.
 - Feature parity with Cube.Vue / Cube.React: sign-in (captcha, MFA, tenant, OAuth), registration, password recovery, account activation, workbench, account center (profile/security), tree tables, column settings, import/export, developer actions, menu search, multi-tab navigation, theming and UI language.
+- User navigation: one keyboard-accessible strip for your own profile, account security and tenants, or for an administrator viewing a user's profile, linked accounts, tokens, OAuth log, activity log and notification records.
 - Two test layers: the Node.js built-in test runner (`node --test`) for utility modules, Playwright for sign-in, navigation, entity lists/forms, tree tables, config pages, menus/theming/language, account center and the AI assistant panel.
+
+## Screenshots
+
+<p align="center">
+  <a href="Doc/screenshots/en-US/workbench.png"><img src="Doc/screenshots/en-US/workbench.png" width="900" alt="Workbench"></a>
+</p>
+
+<table>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/login.png"><img src="Doc/screenshots/en-US/login.png" width="420" alt="Sign in"></a><br><sub>Sign in · captcha / OAuth / multi-tenant</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/list.png"><img src="Doc/screenshots/en-US/list.png" width="480" alt="User list"></a><br><sub>List · role filter / columns / chart view</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/form.png"><img src="Doc/screenshots/en-US/form.png" width="480" alt="User form"></a><br><sub>Form · metadata-driven controls</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/user-center.png"><img src="Doc/screenshots/en-US/user-center.png" width="480" alt="My account"></a><br><sub>My account · UserNav, profile and security</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/user-detail.png"><img src="Doc/screenshots/en-US/user-detail.png" width="480" alt="User details"></a><br><sub>User details · admin navigation across linked data</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/ai-assistant.png"><img src="Doc/screenshots/en-US/ai-assistant.png" width="480" alt="AI assistant"></a><br><sub>AI assistant · streaming chat and form fill</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/dark.png"><img src="Doc/screenshots/en-US/dark.png" width="480" alt="Dark theme"></a><br><sub>Dark theme</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/mobile.png"><img src="Doc/screenshots/en-US/mobile.png" width="220" alt="Mobile account center"></a><br><sub>Mobile · account center and UserNav</sub></td>
+  </tr>
+</table>
 
 ## Documentation
 
@@ -134,7 +160,7 @@ Default login: `admin/admin`; the first user becomes administrator.
 | TDesign | Vue 3 + TDesign | [NewLife.Cube.TDesign](https://github.com/NewLifeX/NewLife.Cube.TDesign) |
 | MUI | React 19 + MUI 6 | [NewLife.Cube.MUI](https://github.com/NewLifeX/NewLife.Cube.MUI) |
 | Shadcn | React 19 + Radix UI + Tailwind CSS 4 | [NewLife.Cube.Shadcn](https://github.com/NewLifeX/NewLife.Cube.Shadcn) |
-| Angular | Angular 19 + NG-ZORRO | [NewLife.Cube.Angular](https://github.com/NewLifeX/NewLife.Cube.Angular) |
+| Angular | Angular 22 + NG-ZORRO | [NewLife.Cube.Angular](https://github.com/NewLifeX/NewLife.Cube.Angular) |
 | Svelte | SvelteKit 2 + Svelte 5 + Tailwind CSS 4 | [NewLife.Cube.Svelte](https://github.com/NewLifeX/NewLife.Cube.Svelte) |
 
 > All generation-3 skins consume the same backend metadata and the shared npm package `@newlifex/cube`. Reference a skin package (or project) and Cube discovers it; choose the active skin with the `SpaSkin` setting. `NewLife.Cube.Vue`, `NewLife.Cube.React`, `NewLife.Cube.ArcoVue` and `NewLife.Cube.Soybean` are already on NuGet; the other skins build from their own repositories.
