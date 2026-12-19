@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { login } from './helpers';
+import { chooseSearchRole, login } from './helpers';
 
 /**
  * 导出多格式（C-06 / 清单 §6.3）：Excel / Csv / Json / Xml / Zip 各一次，
@@ -42,7 +42,9 @@ test.describe('导出多格式', () => {
     for (const format of FORMATS) {
       const url = await exportVia(page, format.label, format.value);
       // 地址必须是同源单斜杠路径（历史缺陷 //Admin/User 被解析成主机名）
-      expect(url).toMatch(/^https?:\/\/localhost:7126\/api\/Admin\/User\/export\?/);
+      const parsed = new URL(url);
+      expect(parsed.origin).toBe(new URL(page.url()).origin);
+      expect(parsed.pathname).toBe('/api/Admin/User/export');
     }
   });
 
@@ -52,11 +54,11 @@ test.describe('导出多格式', () => {
     await expect(page.locator('th', { hasText: '名称' })).toBeVisible({ timeout: 30_000 });
 
     const search = page.locator('form.ant-form-inline').first();
-    await search.getByPlaceholder('请输入关键字').fill('admin');
+    await chooseSearchRole(page, '管理员');
     await search.getByRole('button', { name: /搜索/ }).click();
     await expect(page.locator('tbody tr.ant-table-row').first()).toContainText('管理员');
 
     const url = await exportVia(page, '导出 CSV', 'Csv');
-    expect(url).toContain('q=admin');
+    expect(url).toContain('RoleId=1');
   });
 });

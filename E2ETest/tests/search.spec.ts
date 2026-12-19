@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { login } from './helpers';
+import { chooseSearchRole, login } from './helpers';
 
 /**
  * 搜索区控件（C-02 / 清单 §6.3）：布尔、枚举单选、数据源单选/多选、
@@ -43,7 +43,7 @@ async function gotoWithExtraSearchFields(page: Page, extra: Record<string, unkno
 }
 
 test.describe('搜索区控件', () => {
-  test('布尔单选（在线）与关键字模糊搜索把条件传给列表接口', async ({ page }) => {
+  test('布尔单选（在线）与角色筛选把条件传给列表接口', async ({ page }) => {
     await login(page);
     const urls = trackListRequests(page);
     await page.goto(LIST_PATH);
@@ -51,10 +51,10 @@ test.describe('搜索区控件', () => {
 
     const online = formItem(page, '在线');
     await online.getByText('是', { exact: true }).click();
-    await searchCard(page).getByPlaceholder('请输入关键字').fill('admin');
+    await chooseSearchRole(page, '管理员');
     await searchCard(page).getByRole('button', { name: /搜索/ }).click();
 
-    await expect.poll(() => urls.find((url) => url.includes('Online=true') && url.includes('q=admin'))).toBeTruthy();
+    await expect.poll(() => urls.find((url) => url.includes('Online=true') && url.includes('RoleId=1'))).toBeTruthy();
     const rows = page.locator('tbody tr.ant-table-row');
     await expect(rows).toHaveCount(1);
     // Name 字段以 valueField=DisplayName 显示
@@ -66,7 +66,7 @@ test.describe('搜索区控件', () => {
     await expect.poll(() => urls.length).toBeGreaterThan(before);
     const reset = urls[urls.length - 1];
     expect(reset).not.toContain('Online=');
-    expect(reset).not.toContain('q=admin');
+    expect(reset).not.toContain('RoleId=');
     await expect(rows.first()).toBeVisible();
   });
 
@@ -78,10 +78,10 @@ test.describe('搜索区控件', () => {
 
     await formItem(page, '性别').locator('nz-select').click();
     await page.locator('.ant-select-dropdown:visible').getByText('男', { exact: true }).click();
-    await searchCard(page).getByPlaceholder('请输入关键字').fill(`no-such-${Date.now()}`);
+    await chooseSearchRole(page, '管理员');
     await searchCard(page).getByRole('button', { name: /搜索/ }).click();
 
-    await expect.poll(() => urls.find((url) => url.includes('Sex=1'))).toBeTruthy();
+    await expect.poll(() => urls.find((url) => url.includes('Sex=1') && url.includes('RoleId=1'))).toBeTruthy();
     await expect(page.locator('nz-empty', { hasText: '暂无数据' })).toBeVisible();
   });
 

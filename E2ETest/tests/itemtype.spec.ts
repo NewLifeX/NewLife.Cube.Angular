@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { apiLogin, login } from './helpers';
+import { apiLogin, chooseSearchRole, login } from './helpers';
 
 /**
  * 列表 ItemType 与列宽（C-03）：
@@ -48,9 +48,9 @@ test.describe('列表 ItemType', () => {
     await page.goto(USER_PATH);
     await expect(page.locator('th', { hasText: '名称' })).toBeVisible({ timeout: 30_000 });
 
-    // 关键字定位到内置管理员，避免演示库里其它数据干扰
+    // 按角色定位内置管理员，避免演示库里其它数据干扰
     const search = page.locator('form.ant-form-inline').first();
-    await search.getByPlaceholder('请输入关键字').fill('admin');
+    await chooseSearchRole(page, '管理员');
     await search.getByRole('button', { name: /搜索/ }).click();
     const row = page.locator('tbody tr.ant-table-row').filter({ hasText: '管理员' }).first();
     await expect(row).toBeVisible();
@@ -63,8 +63,8 @@ test.describe('列表 ItemType', () => {
     await expect(sex).toHaveText(/未知|男|女/);
     // 关联：角色名
     await expect(await cellByHeader(page, '管理员', '角色')).toHaveText('管理员');
-    // 布尔：勾/叉
-    await expect(row.locator('td.cell-boolean').first()).toHaveText(/[✓✗]/);
+    // 布尔：启用字段以可操作开关呈现
+    await expect(row.locator('td.cell-boolean .ant-switch').first()).toHaveClass(/ant-switch-checked/);
     // 日期时间：yyyy-MM-dd HH:mm:ss
     await expect(await cellByHeader(page, '管理员', '最后登录')).toHaveText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
     // 图片：头像缩略图
@@ -83,12 +83,8 @@ test.describe('列表 ItemType', () => {
       await page.goto('/Admin/Role');
       await expect(page.locator('th', { hasText: '名称' })).toBeVisible({ timeout: 30_000 });
 
-      const search = page.locator('form.ant-form-inline').first();
-      await search.getByPlaceholder('请输入关键字').fill(name);
-      await search.getByRole('button', { name: /搜索/ }).click();
-
       const row = page.locator('tbody tr.ant-table-row').filter({ hasText: name });
-      await expect(row).toHaveCount(1);
+      await expect(row).toHaveCount(1, { timeout: 20_000 });
       const numberCell = row.locator('td.cell-number').first();
       await expect(numberCell).toHaveText('1,234,567');
       expect(await numberCell.evaluate((el) => getComputedStyle(el).textAlign)).toBe('right');
@@ -132,12 +128,13 @@ test.describe('列表 ItemType', () => {
     await page.goto(USER_PATH);
     await expect(page.locator('th', { hasText: '名称' })).toBeVisible({ timeout: 30_000 });
 
-    // 主键列 80px、图片列 100px（resolveColumnWidth）
+    // 主键列 80px、操作列 180px（resolveColumnWidth）；其余列由后端列宽范围解析为具体像素
     const widths = await page.locator('colgroup col').evaluateAll((cols) =>
       cols.map((col) => (col as HTMLElement).style.width),
     );
     expect(widths).toContain('80px');
-    expect(widths).toContain('100px');
+    expect(widths).toContain('180px');
+    expect(widths.some((width) => Number.parseInt(width, 10) > 100)).toBe(true);
 
     const scroller = page.locator('.ant-table-content').first();
     const metrics = await scroller.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));

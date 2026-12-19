@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, request as playwrightRequest, test, type APIRequestContext, type Page } from '@playwright/test';
 import { apiLogin, login } from './helpers';
 
 const NAV = '[data-testid="user-nav"]';
@@ -144,22 +144,24 @@ test.describe('用户导航', () => {
     await expectTargetUrl(page, '/Admin/NotificationRecord', { userId: String(targetId), channel: 'InApp' });
   });
 
-  test('普通用户不能通过 ?userId= 获得他人用户导航或用户详情', async ({ page, request }) => {
-    const headers = await adminHeaders(request);
+  test('普通用户不能通过 ?userId= 获得他人用户导航或用户详情', async ({ page, request, baseURL }) => {
+    // 清理请求使用独立管理员会话：页面稍后登录的是无权限用户，避免共享 cookie 影响管理员删除。
+    const admin = await playwrightRequest.newContext({ baseURL });
     const suffix = Date.now();
     const roleName = `e2e-user-nav-role-${suffix}`;
     const userName = `e2e-user-nav-user-${suffix}`;
     let roleId = 0;
     let userId = 0;
     try {
-      const roleRes = await request.post('/api/Admin/Role', {
+      const headers = await adminHeaders(admin);
+      const roleRes = await admin.post('/api/Admin/Role', {
         headers,
         data: { name: roleName, type: 2, enable: true, permission: '', dataScope: 0 },
       });
       expect(roleRes.ok()).toBeTruthy();
       roleId = (await roleRes.json()).data.id;
 
-      const userRes = await request.post('/api/Admin/User', {
+      const userRes = await admin.post('/api/Admin/User', {
         headers,
         data: { name: userName, password: 'Test@123', roleId, enable: true },
       });
@@ -169,7 +171,7 @@ test.describe('用户导航', () => {
       await expect
         .poll(
           async () => {
-            const res = await request.post('/Auth/Login', { data: { username: userName, password: 'Test@123' } });
+            const res = await admin.post('/Auth/Login', { data: { username: userName, password: 'Test@123' } });
             return (await res.json()).code;
           },
           { timeout: 20_000 },
@@ -193,8 +195,10 @@ test.describe('用户导航', () => {
       await expect(nav).toHaveAttribute('data-user-nav-kind', 'account');
       await expect(nav).not.toHaveAttribute('data-target-id', /.+/);
     } finally {
-      if (userId > 0) await request.delete(`/api/Admin/User/${userId}`, { headers }).catch(() => undefined);
-      if (roleId > 0) await request.delete(`/api/Admin/Role/${roleId}`, { headers }).catch(() => undefined);
+      const headers = await adminHeaders(admin).catch(() => ({}));
+      if (userId > 0) await admin.delete(`/api/Admin/User/${userId}`, { headers }).catch(() => undefined);
+      if (roleId > 0) await admin.delete(`/api/Admin/Role/${roleId}`, { headers }).catch(() => undefined);
+      await admin.dispose();
     }
   });
 });

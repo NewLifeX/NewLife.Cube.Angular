@@ -16,6 +16,26 @@ export async function login(page: Page): Promise<void> {
   await expect(page.locator('.ant-layout-sider')).toBeVisible({ timeout: 20_000 });
 }
 
+/**
+ * 在实体列表搜索区按角色筛选。
+ *
+ * 最新 NewLife.Cube 元数据不再下发旧的 Q/关键字字段，用户页改为角色、部门、
+ * 性别、在线、启用、UserId（用户选择器）等条件；角色筛选稳定且数据源明确。
+ */
+export async function chooseSearchRole(page: Page, roleName: string): Promise<void> {
+  const form = page.locator('form.ant-form-inline').first();
+  const roleItem = form.locator('nz-form-item').filter({ hasText: '角色' }).first();
+  await expect(roleItem).toBeVisible({ timeout: 15_000 });
+  await roleItem.locator('nz-select').click();
+  const input = roleItem.locator('input.ant-select-selection-search-input').first();
+  await input.fill(roleName);
+  const option = page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: roleName }).first();
+  await expect(option).toBeVisible({ timeout: 15_000 });
+  await option.click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0);
+}
+
 /** API 登录，返回访问令牌 */
 export async function apiLogin(request: APIRequestContext): Promise<string> {
   const res = await request.post('/Auth/Login', { data: ADMIN });

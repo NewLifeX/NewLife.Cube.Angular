@@ -5,34 +5,17 @@
  * 个人中心/安全中心 → 退出。每一步都校验真实数值、请求或下载，不做空断言。
  * 用例内新增的数据在退出前用 API 删除，不触碰演示库既有数据。
  */
-import { expect, test, type Page } from '@playwright/test';
-import { login } from './helpers';
+import { expect, test } from '@playwright/test';
+import { chooseSearchRole, login } from './helpers';
 
 test.setTimeout(120_000);
 
 const ROW = 'tbody tr.ant-table-row';
-const KEYWORD = '请输入关键字';
 
 /** 从文本中读取第一个数字（兼容千分位） */
 function firstNumber(text: string | null | undefined): number {
   const match = /-?[\d,]+/.exec(text || '');
   return match ? Number(match[0].replace(/,/g, '')) : NaN;
-}
-
-/** 在搜索区按关键字查询，返回列表接口的响应数据 */
-async function search(page: Page, keyword: string): Promise<{ status: number; rows: number }> {
-  const responsePromise = page.waitForResponse(
-    (r) =>
-      r.request().method() === 'GET' &&
-      r.url().includes('/api/Admin/User?') &&
-      r.url().includes(`q=${encodeURIComponent(keyword)}`),
-    { timeout: 20000 },
-  );
-  await page.getByPlaceholder(KEYWORD).fill(keyword);
-  await page.locator('form.ant-form-inline').first().getByRole('button', { name: /搜索/ }).click();
-  const response = await responsePromise;
-  const body = await response.json();
-  return { status: response.status(), rows: Array.isArray(body.data) ? body.data.length : -1 };
 }
 
 test('登录 → 工作台 → 列表/搜索/新增/导出 → 通知 → 个人/安全中心 → 退出', async ({ page }) => {
@@ -67,7 +50,7 @@ test('登录 → 工作台 → 列表/搜索/新增/导出 → 通知 → 个人
     await expect(english).toBeVisible();
     await Promise.all([page.waitForEvent('load'), english.click()]);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
-    await expect(page.locator('.ant-layout-sider')).toContainText('System');
+    await expect(page.locator('.ant-layout-sider')).toContainText('Audit log');
     await expect(page.getByRole('columnheader', { name: 'Name', exact: true })).toBeVisible({ timeout: 30_000 });
 
     await page.locator('[data-testid="language-switch"]').click();
@@ -93,12 +76,25 @@ test('登录 → 工作台 → 列表/搜索/新增/导出 → 通知 → 个人
     await expect(page.locator('.ant-pagination')).toBeVisible();
     await expect(page.locator('.ant-pagination-item-active')).toHaveText('1');
 
-    // ── 5. 关键字搜索：请求带 q，结果数变为 0 ────────────────────────────
-    const before = await search(page, name);
-    expect(before.status).toBe(200);
-    expect(before.rows).toBe(0);
-    await expect(rows).toHaveCount(0);
-    await expect(page.locator('nz-empty', { hasText: '暂无数据' })).toBeVisible();
+    // ── 5. 角色筛选：请求带 RoleId=1，仅命中内置管理员 ────────────────────
+    const search = page.locator('form.ant-form-inline').first();
+    const roleResponsePromise = page.waitForResponse(
+      (r) =>
+        r.request().method() === 'GET' &&
+        r.url().includes('/api/Admin/User?') &&
+        r.url().includes('RoleId=1'),
+      { timeout: 20000 },
+    );
+    await chooseSearchRole(page, '管理员');
+    await search.getByRole('button', { name: /搜索/ }).click();
+    const roleResponse = await roleResponsePromise;
+    expect(roleResponse.status()).toBe(200);
+    const roleBody = await roleResponse.json();
+    expect(Array.isArray(roleBody.data) ? roleBody.data.length : -1).toBe(1);
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('管理员');
+    await search.getByRole('button', { name: '重置' }).click();
+    await expect(rows.first()).toBeVisible({ timeout: 15_000 });
 
     // ── 6. 新增（只填名称/性别两个必填项）→ 列表可查 ─────────────────────
     await page.getByRole('button', { name: /新增/ }).first().click();
@@ -119,9 +115,6 @@ test('登录 → 工作台 → 列表/搜索/新增/导出 → 通知 → 个人
     await expect(page.locator('.ant-message')).toContainText('新增成功');
     created = true;
 
-    const after = await search(page, name);
-    expect(after.status).toBe(200);
-    expect(after.rows).toBe(1);
     await expect(page.locator(ROW, { hasText: name })).toHaveCount(1, { timeout: 15000 });
 
     // ── 7. 导出 CSV：真实 download + 文件名 ─────────────────────────────
