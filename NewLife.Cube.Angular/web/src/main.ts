@@ -11,6 +11,7 @@ import {
   AlertOutline,
   ApiOutline,
   AppstoreOutline,
+  ArrowLeftOutline,
   AuditOutline,
   BellOutline,
   BookOutline,
@@ -134,7 +135,7 @@ bootstrapApplication(AppComponent, {
     provideNzI18n(zh_CN),
     provideNzNativeDateAdapter({ locale: zh_CN.locale }),
     provideNzIcons([
-      AlertOutline, ApiOutline, AppstoreOutline, AuditOutline, BellOutline, BookOutline,
+      AlertOutline, ApiOutline, AppstoreOutline, ArrowLeftOutline, AuditOutline, BellOutline, BookOutline,
       BulbOutline, CalendarOutline, CheckOutline, ClockCircleOutline, CloseOutline,
       CloudOutline, CodeOutline, CompassOutline, ContainerOutline, CopyOutline,
       DashboardOutline, DatabaseOutline, DeleteOutline, DesktopOutline, DiffOutline,
