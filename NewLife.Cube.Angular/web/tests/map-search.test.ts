@@ -88,6 +88,14 @@ describe('搜索控件解析（SPA-20r）', () => {
     assert.equal(resolveSearchControl({ name: 'Name', typeName: 'String' }), 'text');
   });
 
+  it('LOV 值集走异步下拉，地区字段保留级联控件而不是被数值类型隐藏', () => {
+    assert.equal(
+      resolveSearchControl({ name: 'RoleType', typeName: 'Int32', lovCode: 'Enum.XCode.Membership.RoleTypes' }),
+      'lov',
+    );
+    assert.equal(resolveSearchControl({ name: 'AreaId', typeName: 'Int32', itemType: 'area3' }), 'area');
+  });
+
   it('PascalCase 元数据同样能识别映射', () => {
     const pascal = { name: 'UserId', typeName: 'Int32', MapField: 'UserId', MapProvider: { Entity: 'User', Key: 'Id', Display: 'Name' } };
     const provider = mapProviderField(pascal as unknown as DataField);

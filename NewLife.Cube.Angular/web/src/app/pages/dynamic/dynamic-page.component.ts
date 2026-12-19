@@ -298,6 +298,10 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                         }
                       </nz-select>
                     }
+                    @case ('lov') {
+                      <app-field-input [field]="field" [value]="searchForm[field.name]" mode="search"
+                        (valueChange)="onSearchValueChange(field, $event)"></app-field-input>
+                    }
                     @default {
                       <app-field-input [field]="field" [value]="searchForm[field.name]" mode="search"
                         (valueChange)="onSearchValueChange(field, $event)"></app-field-input>

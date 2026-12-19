@@ -32,6 +32,10 @@ export type SearchControl =
   | 'boolean'
   /** 下拉（数据源 / 值集） */
   | 'select'
+  /** 异步 LOV 值集（由 FieldInput 加载 /Cube/Lookup） */
+  | 'lov'
+  /** 省市区级联（由 FieldInput 按 areaLevel 渲染多个下拉） */
+  | 'area'
   /** 默认文本 */
   | 'text';
 
@@ -99,7 +103,9 @@ export function resolveSearchControl(field: DataField): SearchControl {
 
   const typeName = (field.typeName ?? '').trim().toLowerCase();
   if (typeName === 'boolean') return 'boolean';
-  if (hasDataSource(field) || field.lovCode) return 'select';
+  if (hasDataSource(field)) return 'select';
+  if (field.lovCode) return 'lov';
+  if ((field.itemType ?? '').trim().toLowerCase().startsWith('area')) return 'area';
 
   // 无数据源、无映射的数值列：区间查询对运维无意义，按约定不提供该搜索项
   if (isNumericType(field)) return 'hidden';
