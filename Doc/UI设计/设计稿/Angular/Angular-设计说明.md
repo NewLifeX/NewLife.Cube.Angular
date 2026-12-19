@@ -1,308 +1,240 @@
 # Angular 皮肤设计说明
 
-> 版本：v1.0 | 日期：2026-12-04 | 状态：设计稿已交付，待按屏评审后落地
+> 版本：v2.0 ｜ 日期：2026-12-20 ｜ 状态：**用户导航与账户体验增补稿**
 >
-> 配套设计稿：[Angular-设计稿.html](Angular-设计稿.html)（单文件，双击或本地静态服务器打开）
+> 配套设计稿：[Angular-设计稿.html](Angular-设计稿.html)（十屏、离线单文件、可直接打开）
 >
-> 依据：《皮肤功能清单》（NewLife.Cube 仓库 `Doc/UI设计/皮肤功能清单.md`）、《皮肤设计规范》、本仓库[需求文档](../../../需求文档.md)、[功能清单](../../../功能清单.md)、[架构设计](../../../架构设计.md)
+> 参考：[Vue 设计说明](../../../../../NewLife.Cube/Doc/UI设计/设计稿/Vue/Vue-设计说明.md)、本仓库[需求文档](../../../需求文档.md)、[功能清单](../../../功能清单.md)、[架构设计](../../../架构设计.md)
 
+## 0. 一页结论
 
-> **版本更新（2026-12-04）**：仓库已升级 Angular 19.2 → **22.3.2**、@angular/cli/build → **22.3.0**、ng-zorro-antd 19.3 → **22.2.1**、@ant-design/icons-angular → **22.1.1**、TypeScript 5.7 → **6.0.3**、zone.js **0.16.3**、echarts **6.1.0**；设计稿 CDN 已同步为 ng-zorro-antd 22.2.1（含暗色样式）。
-> - 迁移要点：control-flow 语法、ChangeDetectionStrategy.Eager、provideZoneChangeDetection()、NzDropdownModule/NzTooltipModule 改名、
-z-tabs 替代 
-z-tabset、NzMessageModule 移除、
-zAutosize → CDK cdkTextareaAutosize。
-> - 验证：
-g build 通过，单测 70/70 通过，登录页运行时冒烟通过；登录后的列表/表单页需连后端回归。
+**这一版把“本人账户入口”和“管理员看某个用户”的入口统一成一条 UserNav，并把 Angular 的平淡、克制和清晰层级继续保持下去。**
 
-## 1. 概述与定位
+- 原九屏不动大骨架，新增第 8 屏 **用户导航（UserNav）**，合计十屏。
+- 本人账户区固定为 **资料 / 账号安全 / 我的租户**；“我的租户”只在多租户开启或已进入租户页时出现。
+- 系统管理员查看用户时显示 **用户摘要 + 资料详情 / 关联账号 / 令牌 / OAuth 日志 / 操作日志 / 通知记录**；非系统管理员不会因查询串看到他人导航。
+- 导航放在壳层里，位于多标签与页面内容之间，不嵌进某一页的卡片，也不新增第二个 Tabs。
+- 桌面单行 48px，页签 40px；手机管理员上下文两行，窄屏只在 Rail 内横向滚动并给出两端渐隐；触屏目标不缩小。
+- 设计稿改为真正离线：NG-ZORRO 样式、Font Awesome 图标字体和 ECharts 均内嵌，不请求 CDN；保留明暗、宽度和切屏评审。
 
-本设计稿定义 NewLife 魔方第三代 SPA 皮肤 **Angular 19 + NG-ZORRO 19** 的九屏视觉与交互规格，按《皮肤功能清单》A-01～J-05 逐项落到页面、字段、状态与端点。设计目标是"先补齐缺口，再统一视觉"：现有皮肤已具备登录、列表、表单、工作台、个人中心与错误页，但账号流程与系统管理仍有明确断点，本稿优先修复。
+### 0.1 保留 / 改进 / 新增
 
-### 1.1 现有缺口（优先解决）
-
-| 缺口 | 现状证据 | 后果 | 本稿处理 |
-| --- | --- | --- | --- |
-| A-04 激活页缺失 | `app.routes.ts` 只有 `login` / `register` / `forgot-password`，布局内 `**` 会吞掉 `/activate` | 邮件/短信激活链接无处落地，账号无法激活 | 新增顶层 `/activate`：链接激活成功态、验证码激活、重发、过期错误 |
-| A-06 OAuth 回跳注册缺失 | 登录页仅渲染 `LoginConfig.oauth[]` 并跳 `/Sso/Login/{provider}`，无 `OAuthPendingInfo` 页面 | 第三方首次登录无法完成注册绑定 | 新增顶层 `/oauth/register?token=`：预填、已验证标识、`category=oauth` 提交 |
-| A-05 MFA 入口不可达 | 登录组件有 MFA 弹窗，但 `security.mfaAvailable` 未用于提示，安全中心与登录页无独立入口 | 开启 MFA 后用户不知道下一步；刷新丢失 `mfaToken` | 登录页显式 MFA 流程卡 + 安全中心 MFA 管理；令牌存 `sessionStorage` 可恢复 |
-| F 通知缺失 | `src/app` 无通知页面、无 `/Notify/*` 调用 | 铃铛、消息中心、偏好、SSE 都不可用 | 新增 `/notify` 三栏消息中心 + 铃铛 + 偏好 + SSE 状态 + 推送设备 |
-| H 系统管理特殊页缺失 | 仅有 `/meta` 驱动的通用列表/表单，无权限树、角色分配、设置中心、文件管理 | 管理员无法在 SPA 内完成授权与运维 | 新增 `/admin/*` 四组页面 + 无 `/meta` 降级说明 |
-| C-04 列设置为气泡 | `column-setting.component.ts` 用 `nz-popover` | 字段多时空间不足、排序体验差 | 改为右侧抽屉：勾选、拖动排序、固定列、恢复默认 |
-| E-01 监控图为手绘 SVG | `home.component.ts` 用 `<polyline>` 拼 CPU/内存 | 无缩放、无 tooltip、无自适应 | 统一 ECharts 6.1；折线/面积/柱线三型，切换主题重建 |
-| H-07 无 `/meta` 白屏 | `DynamicPage` 依赖 `/meta`，接口型控制器可能空页 | 用户看到空白或 404 | 统一说明卡：展示请求路径、原因、返回与替代入口 |
-
-### 1.2 设计稿是什么 / 不是什么
-
-- **是**：静态可交互规格。九屏可直接切换，明暗/宽度可切换，真实 NG-ZORRO 类名与结构，真实中文业务数据，HTML 注释标注功能编号和现有端点。
-- **不是**：可运行 Angular 应用。设计稿不引入 Angular 运行时、不发请求、不写后端；落地时按 §5 映射到 `nz-*` 组件与 `@newlifex/cube` 逻辑。
-
-### 1.3 取舍记录
-
-| 取舍 | 决定 | 理由 |
+| 类别 | 决定 | 具体落点 |
 | --- | --- | --- |
-| 屏幕数量 | 固定九屏，MFA/激活/OAuth 回跳放在"登录与账号"屏内 | 与《设计稿 README》九屏基线一致；账号流程同源，评审时一屏看全 |
-| 登录标签冒号 | 登录卡去掉冒号（`ant-form-item-no-colon`），业务表单保留 Ant 默认冒号 | 对齐现有 `login.component.ts` 的 `nzNoColon`；业务表单保持 Ant 语义 |
-| 工具栏下拉 | 不常驻展开，另设"工具栏下拉"演示卡 | 常驻下拉会遮挡批量条与表头，评审时误判层级 |
-| 宽度示意 | `html[data-width]` + 容器查询模拟 1440/2560/390 | 单文件内真实演示响应式，不依赖窗口宽度 |
-| 图表库版本 | 设计稿用 ECharts 6.1.0，仓库当前 5.6.0 | 设计要求最新稳定版；落地前按 §6 升级并回归 |
-| 端点 | 只写共享包已有或《皮肤功能清单》点名的端点 | 不发明接口；未封装的标注"按 /Notify/*、/api/Admin/File/* 现有端点" |
+| 保留 | 壳层几何、侧栏和顶栏尺寸不变 | 侧栏 220 / 折叠 48、顶栏 64、多标签 42、内容最大宽度 1760、6px 圆角与边框分层 |
+| 保留 | NG-ZORRO 的设计语言不变 | 主色 `#1677ff`、平面卡片、弱阴影、主按钮/次按钮/文字按钮分工，不照抄 Vue 的 Element Plus 外观 |
+| 改进 | 个人资料页的信息层级更紧凑 | 封面 120→104px，降低渐变强度并加入细网格；头像上移 -30px；统计带改为次表面 + 顶部分隔线，数字继续等宽 |
+| 改进 | 手机身份区不再把姓名挤成竖排 | 小屏下姓名/角色占满除头像外的宽度，操作按钮整行换到下面；资料页、壳层和 UserNav 画面均无页面级横向溢出 |
+| 改进 | 暗色语义文字对比更可靠 | 新增 `--success-text` / `--warning-text` / `--danger-text`，浅色与暗色分别取值；标签、危险区、会话徽标统一引用 |
+| 改进 | 交互与无障碍 | 页签 40px 高；悬停只改背景和文字，不位移；`:focus-visible` 2px 轮廓；`aria-current`；滚动渐隐不靠颜色单独表意 |
+| 新增 | **UserNav 两种上下文** | 本人账户区 + 系统管理员查看目标用户；由布局统一渲染，明确入口位置、尺寸、间距、状态与隐藏规则 |
+| 新增 | 用户摘要与回退 | 管理员可从现有用户详情接口读取显示名、账号与角色；加载时占位不抖动，404 / 网络失败回退“用户 #id”，不阻塞导航、不落 localStorage |
+| 新增 | 用户详情落点 | 为 `/Admin/User/Detail?Id={id}` 与 `/Admin/User/Detail/{id}` 补真实页面；Edit 也复用并激活“资料详情” |
+| 新增 | 离线评审 | 三方资源全部内嵌；十屏离线切换、明暗和 1440/390 宽度评审；新增专项状态画板和验收清单 |
 
-## 2. 技术栈与版本
+### 0.2 验收摘要
 
-### 2.1 版本对照
+- 本人资料 → 安全 → 租户：激活项、页面内容、无租户开关和已在租户页的边界均正确。
+- 管理员从用户详情进入 `?userId=42`：六个入口依次切换，目标编号保持、刷新可用、数据页加载正常。
+- 非系统管理员带 `?userId=42`、无目标、非法目标、无关页面：整条导航不渲染。
+- 390px 下管理员上下文两行；页签可滑动，页面宽度不增加；Tab / Enter 和焦点环可用。
+- 设计稿离线：外部请求 0、控制台错误 0、页面级横向溢出 0。
 
-| 项 | 仓库当前（`web/package.json`） | 设计稿采用 | npm 最新（2026-12-04 查询） | 建议 |
-| --- | --- | --- | --- | --- |
-| Angular | `^19.2.0` | 静态标记，版本无关 | `22.3.2` | 分三阶段升级到 22.x，见 §2.2 |
-| NG-ZORRO | `^19.1.0` | `19.1.0` 固定 CDN | `22.2.1` | 与 Angular 主版本严格同步升级 |
-| @ant-design/icons-angular | `^19.0.0` | 用 FontAwesome 6.7.2 兼容展示 | `22.1.1` | 保留现有图标体系；随 Angular 22 升级时同步到 22.x |
-| @newlifex/cube | `0.2.0`（精确版本） | `0.2.0`（设计说明标注） | 以 npm 正式版为准 | 升级前先跑共享包单测与类型检查 |
-| ECharts | `^5.6.0` | `6.1.0` 固定 CDN | `6.1.0` | 升级到 6.1 并按需引入，见 §6 |
-| TypeScript | `~5.7.0` | — | 以 `ng update` 推荐为准 | 随 Angular 主版本升级，不单独跳版 |
-| RxJS | `~7.8.0` | — | 7.8.x | 保持 |
-| zone.js | `~0.15.0` | — | — | 暂不切 zoneless，见 §6 |
-| 构建器 | `@angular/build ^19.2.0` | — | 随主版本 | 继续使用 application builder |
+---
 
-> 版本事实以 `npm view` 查询结果为准；TypeScript 与 Node 的具体下限以 Angular 官方兼容表/`ng update` 输出为准，本文不臆测。
+## 1. 定位与范围
 
-### 2.2 升级路径（19 → 22）
+Angular 皮肤用于 NewLife 魔方第三代 Web API 前台，采用 **Angular 22.3.2 + NG-ZORRO 22.2.1**。本稿只覆盖账户与用户相关界面以及为它们服务的通用壳层入口，不重做列表、表单、权限矩阵等已有页面。
 
-1. **一次只升一个大版本**：`ng update @angular/core@20 @angular/cli@20` → 21 → 22；每步同步 `ng-zorro-antd` 到同主版本。
-2. **每步执行**：`pnpm typecheck`（`ng build` 已含类型检查）、`pnpm test:unit`、`pnpm build`、`dotnet build`（wwwroot 重新嵌入）。
-3. **重点检查**：standalone 组件导入、`*nzSpaceItem` 结构指令、`NzModal` 的 `nzOnOk` 行为、`nz-table` 模板、`nz-menu` 主题类名、`ng-zorro-antd.dark.min.css` 路径。
-4. **Node 版本**：Angular 20+ 对 Node 下限提高（20.19+ / 22.12+ 一档），升级前先对齐 CI 的 `setup-node`。
-5. **共享包**：`@newlifex/cube` 是框架无关的 TS 包，先确认其 `peerDependencies` 与 TS 版本，再升级 Angular；必要时先发共享包补丁版。
-6. **不建议一次跨三个大版本**：路由、表单、动画与样式类名都可能同时变化，排障成本高于分三步。
+范围原则：
+
+1. **页面字段仍由 `/meta` 驱动**：UserNav 只提供导航文案和图标；用户资料页的字段标签、表单字段、列表列清单不手写。
+2. **不新增后端接口**：本人信息用现有 `/Auth/Info`；管理员摘要可选用现有 `GET /api/Admin/User/{id}`；其余关联数据复用现有实体列表接口和 `userId` / `channel=InApp` 查询参数。
+3. **不新增权限系统**：只读当前 `UserInfo` 的 `isSystemAdmin === true`、`enableTenant === true` 与正整数目标；不信任 `?userId=` 自称的角色。
+4. **不换视觉库**：只使用本稿已有的设计令牌和 NG-ZORRO 组件，新增结构与状态优先用 CSS 变量。
+
+---
+
+## 2. 设计原则
+
+- **先让当前位置可读，再让操作可发现**。激活项同时有三种提示：主色文字与图标、浅主色底、底部 2px 指示条。
+- **不靠“多一排信息”解决问题**。上下文（谁、去哪）放左侧，页签放一条 Rail；窄屏把上下文压到上一行，页签仍一行横扫。
+- **空状态不是装饰**。没有上下文就整条不渲染；加载失败用回退文字继续可用；禁用状态不伪装成可点击。
+- **动效服从于边界**。导航只做颜色过渡；禁用“减少动态效果”时动画时长归零。
+- **键盘与读屏是主路径**。每个页签都是真实链接，Tab 可到达、Enter 可进入，当前项用 `aria-current="page"` 声明。
+
+---
 
 ## 3. 设计令牌
 
-设计稿令牌集中在 HTML `:root`，逐项注释；落地时复制到 `web/src/styles.css`，组件样式只引用变量。暗色通过 `html[data-theme="dark"]` 覆盖，并启用 `ng-zorro-antd.dark.min.css`。
+### 3.1 基础令牌（摘要）
 
-### 3.1 颜色
+| 类别 | 令牌 | 浅色 | 暗色 | 用途 |
+| --- | --- | --- | --- | --- |
+| 主色 | `--brand` / `--brand-hover` / `--brand-active` | `#1677ff` / `#4096ff` / `#0958d9` | 同左 | 主按钮、链接、激活页签 |
+| 主色浅底 | `--brand-bg` | `#e6f4ff` | `#111a2c` | 激活页签、头像底 |
+| 表面 | `--bg-page` / `--bg-card` / `--bg-fill` / `--bg-fill-2` | `#f5f5f5` / `#fff` / `#f5f5f5` / `#fafafa` | `#000` / `#141414` / `#1f1f1f` / `#1d1d1d` | 页面、卡片、悬停、次表面 |
+| 文字 | `--text-1` / `--text-2` / `--text-3` / `--text-4` | 88% / 65% / 45% / 25% 黑 | 85% / 65% / 45% / 25% 白 | 主文、次文、辅助、占位 |
+| 语义文字 | `--success-text` / `--warning-text` / `--danger-text` | `#389e0d` / `#d46b08` / `#cf1322` | `#95de64` / `#ffc069` / `#ff7875` | 状态的可读文字，不充当装饰 |
+| 边框 | `--border` / `--border-strong` | `#f0f0f0` / `#d9d9d9` | `#303030` / `#424242` | 分割线、控件描边 |
+| 尺寸 | `--header-h` / `--sider-w` / `--sider-collapsed` | 64 / 220 / 48px | 同左 | 壳层固定尺寸 |
+| 圆角 | `--radius-sm` / `--radius` / `--radius-lg` | 2 / 6 / 6px | 同左 | 标签、控件、卡片；本版不新增圆角档位 |
 
-| 令牌 | 浅色 | 暗色 | 用途 |
-| --- | --- | --- | --- |
-| `--brand` | `#1677ff` | 同左 | 主按钮、链接、选中态、焦点环 |
-| `--brand-hover` | `#4096ff` | 同左 | 主按钮悬浮 |
-| `--brand-active` | `#0958d9` | 同左 | 主按钮按下 |
-| `--brand-bg` | `#e6f4ff` | `#111a2c` | 选中行、标签、提示底色 |
-| `--success` / `--success-bg` | `#52c41a` / `#f6ffed` | 同色 / `#162312` | 成功、启用、在线 |
-| `--warning` / `--warning-bg` | `#faad14` / `#fffbe6` | 同色 / `#2b2111` | 待激活、告警、限流 |
-| `--danger` / `--danger-bg` | `#ff4d4f` / `#fff2f0` | 同色 / `#2a1215` | 删除、错误、危险区 |
-| `--info` / `--info-bg` | `#1677ff` / `#e6f4ff` | 同色 / `#111a2c` | 说明提示 |
-| `--bg-page` | `#f5f5f5` | `#000000` | 页面背景 |
-| `--bg-card` | `#ffffff` | `#141414` | 卡片/表格/表单 |
-| `--bg-elevated` | `#ffffff` | `#1f1f1f` | 弹窗、抽屉、下拉 |
-| `--bg-sider` | `#001529` | 同左 | 深色侧栏 |
-| `--bg-header` | `#ffffff` | `#141414` | 顶栏 |
-| `--bg-fill` / `--bg-fill-2` | `#f5f5f5` / `#fafafa` | `#1f1f1f` / `#1d1d1d` | 填充、次背景 |
-| `--table-head` | `#fafafa` | `#1d1d1d` | 表头 |
-| `--border` / `--border-strong` | `#f0f0f0` / `#d9d9d9` | `#303030` / `#424242` | 分割线 / 控件描边 |
-| `--text-1` | `rgba(0,0,0,.88)` | `rgba(255,255,255,.85)` | 主文 |
-| `--text-2` | `rgba(0,0,0,.65)` | `rgba(255,255,255,.65)` | 次文 |
-| `--text-3` | `rgba(0,0,0,.45)` | `rgba(255,255,255,.45)` | 辅助说明 |
-| `--text-4` | `rgba(0,0,0,.25)` | `rgba(255,255,255,.25)` | 占位、禁用 |
+- 字体：`"PingFang SC", "Microsoft YaHei", system-ui, ...`；等宽用系统 UI 等宽栈，不引入在线字体。
+- 间距：4 / 8 / 12 / 16 / 24 / 32；`--sp-4=16` 用于内容留白和卡片区间距。
+- 动效：颜色 160ms；不使用位置或尺寸动画；`prefers-reduced-motion` 下时长归零。
 
-> 语义色只表达语义。品牌色不用于"装饰性渐变块"；工作台横幅是唯一的品牌渐变例外。
+### 3.2 UserNav 令牌映射
 
-### 3.2 字体、间距、圆角、尺寸
-
-| 类别 | 令牌 | 值 | 用途 |
-| --- | --- | --- | --- |
-| 字体 | `--font-sans` | `"PingFang SC", "Microsoft YaHei", system-ui, ...` | 全部界面 |
-| 等宽 | `--font-mono` | `ui-monospace, ... Consolas` | 主键、JSON、URL、请求编号 |
-| 字号 | `--fs-page-title` | `20px` | 页面标题 |
-| 字号 | `--fs-card-title` | `16px` | 卡片/区块标题 |
-| 字号 | `--fs-body` | `14px` | 正文、表格、表单 |
-| 字号 | `--fs-caption` | `12px` | 辅助说明、标签 |
-| 间距 | `--sp-1`～`--sp-6` | `4/8/12/16/24/32px` | 全站栅格与内边距 |
-| 圆角 | `--radius-sm` | `2px` | 标签、徽标、小方块 |
-| 圆角 | `--radius` | `6px` | 按钮、输入框、下拉 |
-| 圆角 | `--radius-lg` | `6px` | 卡片、弹窗、抽屉（上限 6px） |
-| 阴影 | `--shadow-card` | `none` | 卡片优先用边框分层 |
-| 阴影 | `--shadow-pop` | 双层柔和阴影 | 弹窗、抽屉、下拉 |
-| 尺寸 | `--header-h` | `64px` | 顶栏（与现有 layout 对齐） |
-| 尺寸 | `--sider-w` / `--sider-collapsed` | `220px` / `48px` | 侧栏展开/折叠 |
-| 尺寸 | `--control-h` / `--control-h-sm` | `32px` / `24px` | 输入、按钮、选择器 |
-
-### 3.3 组件约定
-
-| 组件 | 规范 |
-| --- | --- |
-| 按钮 | 主按钮实心品牌色；次按钮描边；危险按钮仅用于不可逆操作；图标按钮 32×32 且必须有 `aria-label` |
-| 卡片 | 白底 + `1px` `--border` + `6px` 圆角；标题 16px/600；卡片头 48px |
-| 表格 | 表头 `--table-head`，行高 40px（紧凑 36px），数值右对齐，时间列 140px，主键列 80px |
-| 表单 | 控件 32px；标签与控件间距 4px；必填红星；错误红字在字段下方；字段说明 12px |
-| 弹窗 | 宽 440/520px；危险确认用 `role="alertdialog"`；按钮顺序"取消 → 危险操作" |
-| 抽屉 | 右侧 380px；列设置/筛选详情使用；移动端 92% 宽 |
-| 状态 | 加载骨架、空态、错误重试三件套；所有列表/卡片都要有 |
-
-## 4. 九屏说明
-
-| 屏 | 锚点 | 覆盖功能 | 关键内容 |
-| --- | --- | --- | --- |
-| 登录与账号 | `#screen-login` | A-01～A-08、J-01 | 密码/短信/邮箱登录、验证码、租户、错误与限流；注册、找回、激活、OAuth 回跳、SSO、MFA 六张流程卡 |
-| 壳层与导航 | `#screen-shell` | B-01～B-10、I-01 | 深色侧栏 220/48、顶栏、面包屑、5 个标签、菜单搜索、用户/租户/语言/主题菜单、移动抽屉、AI 助手 |
-| 列表页 | `#screen-list` | C-01～C-12、J-02、J-04 | 10 类查询控件、28 列表格、18 行 ItemType 矩阵、批量条、统计行、分页、图表、三态、树表、只读页、列设置抽屉、导入与删除确认 |
-| 表单与详情 | `#screen-form` | D-01～D-06、J-02 | 6 个分组、全部 29 类控件、fieldErrors 汇总、未保存确认、详情、单对象配置页 |
-| 工作台 | `#screen-workbench` | E-01～E-03、I-01 | 问候横幅、4 KPI、访问趋势、监控、系统信息、快捷入口、个人信息、登录/在线、布局编辑、AI 诊断、AI 助手 |
-| 通知 | `#screen-notify` | F-01～F-04 | SSE 状态、三栏消息中心、分类/未读、详情、偏好矩阵、推送设备、空/加载态 |
-| 个人中心与安全 | `#screen-account` | G-01～G-03 | 封面/头像/统计、资料表单、改密、换绑、第三方绑定、MFA 管理、注销危险区与两个确认弹窗 |
-| 系统管理 | `#screen-admin` | H-01～H-07 | 权限树（6 权限位）、角色分配（主角色+角色组）、设置中心、文件管理、无 meta 降级、维护工具、删除确认 |
-| 状态页 | `#screen-status` | B-08、J-02、J-03 | 403 全屏、404/500/429/离线/维护/成功、401 过期弹窗、按钮权限、加载/空态 |
-
-### 4.1 登录与账号（缺口优先）
-
-- 能力开关：`login.password/sms/mail/captcha`、`register.*`、`security.mfaAvailable`、`oauth[]`、`enableTenant`；未启用的 Tab/按钮不渲染。
-- 错误态：`code=-3` 账号密码错误、剩余尝试次数、限流倒计时；图形验证码 `GET /Auth/Captcha`，点击刷新。
-- 激活：链接直达自动提交（成功/过期两态），验证码激活 + 重发；路由 `/activate?token=&account=`。
-- OAuth 回跳：`GET /Auth/OAuthPendingInfo?token=` 预填用户名/邮箱，`POST /Auth/Register` 带 `category=oauth` 与 `oauthToken`；注册成功清理 URL。
-- MFA：6 位分组输入、备用码入口、错误剩余次数、`mfaToken` 存 `sessionStorage`；安全中心复用 `/Mfa/*`。
-- SSO：跳转中、未配置、失败三态；回跳已绑定直接登录，未绑定进入 OAuth 回跳注册。
-
-### 4.2 列表页覆盖口径
-
-- **查询控件（10 类）**：关键字模糊、布尔单选、枚举单选、枚举多选、数据源单选、数据源多选、日期区间、数值区间、地区级联、LOV。
-- **ItemType（18 组）**：主键/只读、布尔、枚举单选/多选、Map、LOV、树形、字符串/大文本、密码、IP、日期/时间、时长、数值/金额/百分比/GMK、图片/文件、HTML/Markdown/Json、颜色/图标、地区、超链接/虚拟列。
-- **表格能力**：列宽/对齐、横向滚动、固定列、行选择、批量条、统计行、分页、刷新、图表切换、列设置抽屉、导入导出、删除全部（开发模式）、树表、只读页。
-- **权限**：新增 0x02、修改 0x04、删除 0x08、审批 0x10、导出 0x20；无权限按钮不渲染，解释性场景才禁用。
-
-### 4.3 表单与详情覆盖口径
-
-- 控件：文本、密码、邮箱、手机、网址、大文本、数字、金额、百分比、开关、复选框、单选、多选、Map 单选/多选、LOV/LOV 多选、地区、日期、日期时间、时间、时长、颜色、图标、图片、文件、富文本、Markdown、Json、只读。
-- 校验：必填、长度、格式（邮箱/手机/网址）、JSON 解析、条件必填；右侧汇总 + 字段下方红字。
-- 未保存：切换标签/返回/离开页面弹确认，三动作"取消/继续编辑/放弃修改"。
-- 详情：只读描述列表、Markdown 渲染、审计四要素、编辑/删除按钮按权限。
-- 单对象配置：`GET /Cube/GetPageConfig` / `PUT /Cube/SetPageConfig`；设置中心复用同一渲染。
-
-## 5. 落地映射
-
-### 5.1 路由
-
-| 路由 | 组件（相对 `web/src/app`） | 状态 | 功能 |
-| --- | --- | --- | --- |
-| `/login` | `pages/login/login.component.ts` | 已有 | A-01、A-05；新增 OAuth token 检测与跳转 |
-| `/activate` | `pages/activate/activate.component.ts` | **新增** | A-04 |
-| `/oauth/register` | `pages/oauth-register/oauth-register.component.ts` | **新增** | A-06 |
-| `/register` | `pages/register/register.component.ts` | 已有 | A-02 |
-| `/forgot-password` | `pages/forgot-password/forgot-password.component.ts` | 已有 | A-03 |
-| `/home` | `pages/home/home.component.ts` | 已有 | E-01/E-02/E-03 |
-| `/notify` | `pages/notify/notify.component.ts` | **新增** | F-01～F-04 |
-| `/profile` | `pages/account/profile.component.ts` | 已有 | G-01 |
-| `/profile/security` | `pages/account/security.component.ts` | 已有 | G-02/G-03 |
-| `/admin/role/:id/permission` | `pages/admin/permission.component.ts` | **新增** | H-02 |
-| `/admin/user/:id/roles` | `pages/admin/user-role.component.ts` | **新增** | H-03 |
-| `/admin/settings/:section` | `pages/admin/settings.component.ts` | **新增** | H-04 |
-| `/admin/files` | `pages/admin/file-manager.component.ts` | **新增** | H-05/H-06 |
-| `/error/:status` | `pages/error/error.component.ts` | 已有 | B-08/J-03 |
-| `/**` | `pages/dynamic/dynamic-page.component.ts` | 已有 | C/D/H-01/H-04/H-07 |
-
-**路由顺序要求**：`/activate`、`/oauth/register` 必须作为**顶层路由**放在 `path: ''`（布局）之前；布局内 `**` 只能作为最后一个子路由，否则新页面会被动态页吞掉。这是现有激活页"不可达"的根因之一。
-
-### 5.2 组件与改造点
-
-| 现有文件 | 改造 |
-| --- | --- |
-| `layouts/layout.component.ts` | 增加通知铃铛（`/Notify/Count`）、租户下拉、主题/语言菜单；移动端 `nz-drawer` 已有，补抽屉内菜单搜索 |
-| `components/menu-search.component.ts` | 已支持名称/拼音/首字母；补高亮命中与"无结果"态 |
-| `components/column-setting.component.ts` | `nz-popover` 改 `nz-drawer`；加拖动排序、固定列、恢复默认 |
-| `components/ai-assistant.component.ts` | 保留 SSE；补页面上下文 chip、OperationResult 填表、Markdown 表格 |
-| `components/field-input.component.ts` | 已覆盖 WidgetType；补 `mapInput`、颜色预设、图标选择、上传预览 |
-| `pages/login/login.component.ts` | 检测 `oauthToken` 跳 `/oauth/register`；MFA 令牌存 `sessionStorage`；SSO 错误展示 |
-| `pages/dynamic/dynamic-page.component.ts` | 列设置抽屉、ECharts 图表、无 meta 降级、导入结果明细 |
-| `pages/home/home.component.ts` | 手绘 SVG 监控改 ECharts；新增 AI 诊断 SSE；布局编辑保留 |
-| `pages/account/security.component.ts` | MFA 启用二维码/备用码；注销二次确认输入用户名 |
-| `services/app.service.ts` | 主题令牌 + `data-theme`；保留按需加载 dark.css 的策略 |
-| `app.routes.ts` | 新增 §5.1 路由，调整顶层/子路由顺序 |
-
-### 5.3 端点清单（只用现有）
-
-| 域 | 端点 |
-| --- | --- |
-| 认证 | `GET /Auth/LoginConfig`、`GET /Auth/Challenge`、`GET /Auth/Captcha`、`POST /Auth/Login`、`POST /Auth/Register`、`POST /Auth/SendCode`、`POST /Auth/ResetPassword`、`POST /Auth/Logout`、`GET /Auth/Info`、`POST /Auth/SwitchTenant`、`POST /Auth/VerifyContact`、`POST /Auth/CloseAccount` |
-| 激活 | `GET /Auth/Activate`（链接）、`POST /Auth/Activate`（验证码）、`POST /Auth/SendActivateCode`、`GET /Auth/OAuthPendingInfo` |
-| MFA | `POST /Mfa/Verify`、`GET /Mfa/Status`、`POST /Mfa/Setup`、`POST /Mfa/Activate`、`POST /Mfa/Disable` |
-| SSO | `/Sso/Login/{provider}?r=`、`/Sso/UnBind/{provider}`、`/Sso/WxAppLogin`、`/Sso/WxMiniLogin` |
-| 菜单/站点 | `GET /Cube/MenuTree`、`GET /Cube/Site`、`GET /Cube/GetPageConfig`、`PUT /Cube/SetPageConfig`、`GET /Cube/AreaChilds`、`GET /Cube/Lookup`、`GET /Cube/Setting` |
-| 实体 | `GET /api/{Controller}/meta`、`GET /api/{Controller}`、`POST/PUT/DELETE`、`DELETE /api/{Controller}?ids=`（批量选中）、`GET /api/{Controller}/export?format=`、`POST /api/{Controller}/import`、`POST /api/{Controller}/attachments`、`GET /api/{Controller}/charts` |
-| 通知 | `GET /Notify/Count`、`GET /Notify/Recent`、`POST /Notify/StreamTicket` + `GET /Notify/Stream`、`POST /Notify/RegisterDevice`、`POST /Notify/UnregisterDevice`；已读/删除按 `/Notify/*` 现有端点 |
-| 系统管理 | `GET /api/Admin/Role/PermissionTree`、`POST /api/Admin/Role/SavePermission`、`PUT /api/Admin/User/{id}`、`/api/Admin/File/*`、`GET /api/Admin/Index/Dashboard`、`POST /api/Admin/Index/SaveWidgetLayout`、`POST /api/Admin/Index/AiDiagnose` |
-| AI | `GET /Cube/GetAiConfig`、`POST /Ai/AiChat`、`POST /Ai/OperationResult` |
-
-> 设计稿不新增端点。共享包未封装的（通知、权限树、文件、AI 诊断）按《皮肤功能清单》现有端点自行封装，失败要有错误提示与重试。
-
-### 5.4 `nz-*` 组件映射
-
-| 设计稿结构 | 落地组件 |
-| --- | --- |
-| `ant-layout` / `ant-layout-sider` / `ant-layout-header` | `nz-layout` / `nz-sider` / `nz-header` |
-| `ant-menu` 深色 | `nz-menu nzTheme="dark" nzMode="inline"` |
-| `ant-breadcrumb` | `nz-breadcrumb` |
-| 多标签 | 现有 `createTab/openTab/closeTab` + `nz-tag`（或 `nz-tabs`，保持现实现） |
-| `ant-table` | `nz-table`（`nzShowSizeChanger`、`nzFrontPagination=false`） |
-| `ant-form` | `nz-form` + `nz-form-item` + `nz-form-control` |
-| `ant-select` / `ant-picker` / `ant-input-number` | `nz-select` / `nz-date-picker` / `nz-input-number` |
-| `ant-switch` / `ant-checkbox` / `ant-radio` | `nz-switch` / `nz-checkbox` / `nz-radio-group` |
-| `ant-modal` | `nz-modal`；危险确认用 `nzOkDanger` + `nzOnOk` 返回 Promise |
-| `ant-drawer` | `nz-drawer`（列设置、筛选、移动菜单） |
-| `ant-upload` | `nz-upload`（`nzBeforeUpload` 做类型/大小校验） |
-| `ant-steps` / `ant-result` / `ant-empty` / `ant-spin` | `nz-steps` / `nz-result` / `nz-empty` / `nz-spin` |
-| 图表 | ECharts 6.1 按需引入，`ResizeObserver` 自适应，切主题 `dispose` 重建 |
-
-## 6. 迁移与风险
-
-| 风险 | 影响 | 处理 |
+| 部位 | 令牌 | 说明 |
 | --- | --- | --- |
-| Angular 19→22 跨三个大版本 | 构建失败、API 弃用、样式类名变化 | 逐版本 `ng update`；每步跑构建/单测/E2E；不一次性跳版 |
-| NG-ZORRO 与 Angular 版本错配 | 组件编译失败或运行期异常 | `ng-zorro-antd` 与 Angular 主版本同步升级；锁 peer 版本 |
-| standalone/模块迁移 | 现有组件已 standalone；新页面继续 standalone | 不引入 NgModule；路由 `loadComponent` |
-| `@newlifex/cube` 0.2.0 兼容性 | 类型/运行时行为变化 | 升级前锁版本并跑共享包测试；必要时先升级共享包 |
-| 主题实现 | 现有 `AppService` 切换 body class + dark.css；设计稿用 `data-theme` 令牌 | 统一为 `data-theme` + 令牌；dark.css 按需加载，避免首屏 630KB |
-| ECharts 5.6→6.1 | 默认主题、按需引入路径、图表 option 差异 | 先做一屏（工作台）灰度；补 resize/dispose；按需 import |
-| 路由 catch-all | 新页面被 `**` 吞掉或需登录 | 新顶层路由放在布局前；`**` 保持最后 |
-| 语言切换整页刷新 | 未保存表单丢失 | 切换前检测 dirty 并确认；或后续改为运行时词表 |
-| XSS（Markdown/HTML/AI） | 脚本注入 | 统一 sanitize；禁用 `innerHTML` 直出；上传类型/大小校验（J-04） |
-| 响应式 | 设计稿用容器查询，落地用媒体查询 | 断点统一 992/640；表格 `scroll-x`；表单单列；侧栏抽屉 |
-| 无障碍 | 图标按钮无名称、焦点不可见 | `aria-label`、`:focus-visible`、`role="alertdialog"`、键盘可达 |
+| 导航表面与边线 | `--bg-card`、`--border` | 1px 边线分层；不叠卡片阴影 |
+| 普通页签 | `--text-2`；图标 `--text-3` | 透明背景，13px，500 字重 |
+| 悬停 | `--bg-fill` + `--text-1` | 只变背景和文字，不位移 |
+| 激活页签 | `--brand-bg`、`--brand`、底部 2px `--brand` | 同时加粗；图标变主色 |
+| 焦点 | 2px `--brand`，偏移 -2px | 放在滚动项内部，不被裁切 |
+| 头像 / 返回 | `--brand-bg` / `--brand`；返回页悬停 `--bg-fill` / `--brand` | 头像为 32px 方形圆角 |
+| 摘要与编号 | `--text-3`；编号为 `--bg-fill` / `--text-2` | 长文本省略，不压缩编号 |
+| 渐隐遮罩 | `--bg-card` → transparent，28px | 有隐藏内容时两端显示，滚到头消失 |
+| 骨架 | 复用 `.skeleton-line` + `--bg-fill` / `--bg-fill-2` | 占位高度稳定，容器 `aria-busy` |
 
-## 7. 验收清单
+---
 
-### 7.1 设计稿自检（已执行）
+## 4. 十屏总览
 
-- [x] `<section` = `</section>` = 9，屏幕 id 9 个且唯一。
-- [x] `.spec-bar` = 9，每屏含功能编号、标题、用途、等级标签。
-- [x] 重复 `id` = 0；页内锚点全部命中；无孤立 `href="#"`。
-- [x] 占位文本 / 待办标记 = 0；真实中文数据。
-- [x] 1440 与 390 宽度下九屏页面级横向溢出 = 0；表格在容器内横向滚动。
-- [x] 浏览器控制台错误 = 0（favicon 用内联 data URI）。
-- [x] 明暗切换、宽度切换、`#screen-*` 刷新恢复可用。
-- [x] ECharts 在列表（1 图）与工作台（2 图）渲染，切主题重建。
+| # | 画面 | 内容 | 对应旧稿/能力 |
+| --- | --- | --- | --- |
+| 1 | 登录与账号 | 登录、注册、找回、激活、OAuth 回跳、MFA、SSO | 原九屏之一 |
+| 2 | 壳层与导航 | 侧栏 220/48、顶栏 64、多标签、搜索、通知浮层、租户与主题 | 原九屏之一，补用户导航入口示意 |
+| 3 | 列表页 | 查询区、表格、批量、分页、列设置、导入导出、三态 | 原九屏之一 |
+| 4 | 表单与详情 | 全部表单项、分组、校验、错误汇总、未保存提示 | 原九屏之一 |
+| 5 | 工作台 | 问候、KPI、图表、系统信息、快捷入口、AI 诊断 | 原九屏之一 |
+| 6 | 通知 | 消息列表、详情、偏好、SSE 状态 | 原九屏之一 |
+| 7 | 个人中心与安全 | **新增顶部 UserNav**、资料、封面统计、改密、换绑、MFA、注销 | 原九屏之一，本版收敛移动端与层级 |
+| 8 | **用户导航（UserNav）** | 两种上下文、入口尺寸、状态、表单/边界、路由、主题令牌、验收 | **本版新增** |
+| 9 | 系统管理 | 权限树、角色分配、设置、文件、无 meta 降级 | 原九屏之一 |
+| 10 | 状态页 | 403 / 404 / 429 / 500、空、加载、离线、权限演示 | 原九屏之一 |
 
-### 7.2 落地验收
+---
 
-| 类别 | 验收点 |
+## 5. UserNav 用户导航
+
+### 5.1 两种上下文
+
+| 上下文 | 适用页面 | 导航项（从左到右） | 激活规则 |
+| --- | --- | --- | --- |
+| 本人账户 | `/profile`、`/profile/security`、`/profile/tenants` | 资料 → `/profile`；账号安全 → `/profile/security`；我的租户 → `/profile/tenants`（仅 `enableTenant === true` 或当前已在租户页） | 路径精确匹配；`/profile/security` 不可误激活“资料” |
+| 管理员查看用户 | `/Admin/User/Detail`（含 `/Detail/:id`）、`/Admin/User/Edit`、`/Admin/UserConnect`、`/Admin/UserToken`、`/Admin/OAuthLog`、`/Admin/Log`、`/Admin/NotificationRecord` | 资料详情 → `/Admin/User/Detail?Id={id}`；关联账号 → `/Admin/UserConnect?userId={id}`；令牌 → `/Admin/UserToken?userId={id}`；OAuth 日志 → `/Admin/OAuthLog?userId={id}`；操作日志 → `/Admin/Log?userId={id}`；通知记录 → `/Admin/NotificationRecord?userId={id}&channel=InApp` | 路径匹配；Edit 也激活“资料详情”；目标编号不参与激活 |
+
+- 账户上下文与管理员上下文**互斥**，同一时刻只渲染一个 `<nav aria-label="用户导航">`。
+- 管理员上下文左侧为完整摘要：返回用户列表 → 头像首字 → “正在查看用户” → 显示名 → `@账号 · 角色` → `#编号`。资料详情页继续展示实体 `/meta` 驱动的字段，不在导航里复制资料字段。
+- 管理员通过 `GET /api/Admin/User/{id}` 只取显示名、账号/角色等摘要所需最小信息；非系统管理员不发起该请求。请求失败或 404 隐藏副标题，名称回退“用户 #id”，不阻塞导航，不写 localStorage。
+- 目标编号解析优先级：路由参数 `id` → 查询 `userId` → 仅 Detail/Edit 的查询 `Id` / `id`。只接受十进制安全正整数；拒绝 0、负数、小数、`1e2`、十六进制和夹带字符。
+- 非系统管理员即使带 `?userId=42` 也不生成他人上下文；无目标、非法 ID、无关页面均返回空模型，**整条导航不渲染**，不留空白占位。
+- 链接只带目标编号和固定 `channel=InApp`，不复制同页其他筛选/分页参数；列表页的普通记录 `id` 不会被当作目标用户编号。
+
+### 5.2 入口位置与尺寸
+
+```
+┌───────────────────────────────────────────────────────────────┐
+│ .app-header（顶栏）                                    64px  │
+├───────────────────────────────────────────────────────────────┤
+│ .tab-strip（多标签，可无）                       约 42px  ＋ 12px│
+├───────────────────────────────────────────────────────────────┤
+│ .layout-content 内边距                                  16px  │
+│   ┌───────────────────────────────────────────────────────┐   │
+│   │ <app-user-nav />                            48px      │   │
+│   │  上下文 ｜ 页签 40px 高 · 可横向滚动 · 两端 28px 渐隐   │   │
+│   └───────────────────────────────────────────────────────┘   │
+│   间距                                                  16px  │
+│   <router-outlet /> 页面标题、资料卡、关联列表……               │
+└───────────────────────────────────────────────────────────────┘
+```
+
+- **入口**：`LayoutComponent` 的 `.layout-content` 内，位于 `.tab-strip` 之后、`<router-outlet />` 之前。不是资料卡的一部分，不在页面内部重复放置。
+- **与多标签**：标签条自身 `margin-bottom` 12px；无标签时由内容区 16px 顶部内边距提供呼吸。
+- **与主内容**：导航 `margin-bottom` 16px；手机内容区上下左右 8px。
+- **桌面单行**：导航最小高度 48px，内边距 `4px 8px 4px 10px`，上下文区和 Rail 间距 12px，圆角 6px。
+- **上下文区**：桌面最大宽 330px，右/左（逻辑方向）1px 分隔线；头像 32×32；返回链接 36×36；姓名 13px/600，眉题 10px，副标题 11px。
+- **页签**：高度 40px、最小宽度 44px、内边距 0 11px、间距 2px，图标与文字间距 6px，圆角 6px；触屏目标 ≥36px（本稿 40px）。
+- **手机（≤640px）**：管理员上下文自动两行：摘要一行（返回 / 头像 / 姓名角色 / 编号），页签一行；本人账户区隐藏冗余的“当前账户 / 我的账户”说明，仅保留 48px 高的页签行。
+- **RTL**：间距、分隔线、内边距与渐隐方向用 `padding-inline` / `border-inline-end` / `inset-inline`，在 `dir="rtl"` 下自动镜像。
+
+### 5.3 视觉状态、溢出与移动端
+
+- **默认**：透明背景、`--text-2` 文字、`--text-3` 图标。
+- **悬停**：背景 `--bg-fill`，文字 `--text-1`；无位移、缩放或阴影变化。
+- **激活**：`--brand-bg` 浅底 + `--brand` 文字/图标 + 底部 2px 主色条 + 600 字重；颜色之外有字形和指示条，不只靠颜色区分。
+- **焦点**：`:focus-visible` 2px 主色轮廓，偏移 -2px，落在滚动容器内部；Tab 顺序按页面视觉顺序。
+- **溢出**：`user-nav-scroll` 设置 `overflow-x:auto; overflow-y:hidden; flex-wrap:nowrap`；Rail `flex:1; min-width:0`；每个页签 `flex:none; white-space:nowrap`，因此导航不会撑开页面。
+- **渐隐提示**：容器有隐藏内容且可滚动时，两端的 28px `--bg-card` → transparent 渐变可见；滚动到头对应一侧消失。滚动容器保持可见的细滚动条，触屏可横扫，Tab 到被遮住的链接会自动滚入视野。
+- **移动端**：≤640px 时管理员上下文两行；本人账户只留页签行；外层 `min-width:0; overflow:hidden`；任何情况下页面级 `document.documentElement.scrollWidth === clientWidth`。
+- **加载**：摘要名称/副标题用稳定宽度骨架，`aria-busy="true"`；上下文高度不变，导航链接仍能使用；不覆盖全屏 Spinner。
+- **摘要缺失**：名称“用户 #42”，头像用 `#`，副标题隐藏，保留六项导航；404、无权限或网络失败都走同一回退。
+- **无权限 / 无目标**：整条不渲染；普通页面无导航；非系统管理员不生成管理员上下文。
+- **长文本**：姓名与账号/角色单行省略，`title` 给出全文；编号徽标 `flex:none` 永不被挤出；文字区不把 Rail 挤没。
+- **租户开关未就绪时**：`enableTenant === true` 才显示“我的租户”；当前路径已是租户页时，即使开关尚未返回也保留该项，避免刷新时短暂消失。
+
+### 5.4 键盘、ARIA 与触控
+
+- 外层 `<nav aria-label="用户导航">`；每个入口都是真实 `<a routerLink>`，Tab 可逐个到达，Enter 触发行内路由，不整页刷新。
+- 当前项 `aria-current="page"`；返回链接有 `aria-label="返回用户列表"` 与 `title`。头像首字、装饰图标 `aria-hidden="true"`。
+- 图标按钮和返回链接 36–40px；页签 40px；不在桌面缩小点击区。
+- 加载中上下文 `aria-busy="true"`，占位文字对读屏隐藏，已加载的页签仍可进入。
+- 渐隐仅是视觉增强，标签文字会说明“可横向滚动”；不依赖颜色单独表达状态。
+- 不使用自动聚焦、焦点陷阱、全局方向键劫持；只在页签内正常 Tab/Shift+Tab，必要时用横向滚动条 / 触摸滑动。
+
+### 5.5 业务规则与测试重点
+
+- 本人账户分支：`/profile` 仅资料激活；`/profile/security` 仅安全激活；`/profile/tenants` 仅租户激活。
+- `enableTenant=false` 时：资料/安全页只有两项；租户页保留三项；开关在加载后变 true 时项集合更新但不丢当前激活。
+- 管理员分支：`isSystemAdmin=true` + 正整数目标；六项链接保持同一目标 ID，`channel=InApp` 只出现于通知记录；`Edit` 和 `Detail` 都激活“资料详情”。
+- 非管理员分支：带 `?userId=42` 或 `Id=42` 一律不生成用户上下文；`isSystemAdmin` 缺失视同 false。
+- 目标格式：`42` 接受；`0`、`-1`、`1.5`、`42abc`、`0x2a`、`1e2`、空串、数组中的非首项等拒绝。
+- 参数保留：不把当前列表的筛选、分页、普通记录 `id` 传入导航；仅保留目标编号与固定 channel。
+- 摘要请求只在管理员上下文且目标有效时发起；失败不影响导航、不抛全局错、不写本地存储。
+- 单测覆盖：ID 解析、路径判定、本人/管理员/非管理员、`enableTenant`、激活态、链接 query、隐藏条件。
+- E2E 覆盖：本人三页切换；管理员从列表/详情进入 `?userId=` 后六项切换与刷新；非管理员（真实权限或可靠 mock）不可切换他人；390px 横向滚动且页面无横向溢出、键盘可达；无关页面不显示。
+
+---
+
+## 6. 账户与资料页的细节优化
+
+1. **顶部先给归属**：资料/安全/租户页在页头前先出现账户 UserNav；页头仍保留原有面包屑与标题，用户回看时不需要适应另一套导航。
+2. **封面降噪**：原 120px 高饱和蓝色渐变改为 104px、由深主色到主色的克制冷色渐变，并叠一层细网格和右上径向高光。它仍是一眼能识别的资料封面，但不抢资料文字的注意力。
+3. **统计带分组**：四个统计值（登录次数、最后登录、登录 IP、注册时间）进入 `--bg-fill-2` 次表面并加 1px 分割；数字保持等宽。暗色下靠明度差和边线分组，不需要额外阴影。
+4. **移动端身份区**：≤640px 姓名/角色占据头像右侧剩余宽度，两个操作按钮整行落到下一行；长姓名不会把角色标签挤成逐字竖排。资料页 390px 复验无页面级横向溢出。
+5. **语义文字**：状态标签、会话徽标、危险区标题与告警说明改用 `--success-text` / `--warning-text` / `--danger-text`；暗色对应更亮的值，避免把高饱和状态色直接当小字。
+6. **保留原能力**：改密、验证码换绑、第三方绑定、MFA 启停与备用码、账号注销二次确认均不改接口、不删字段；新布局只是把它们放回清晰层级。
+
+---
+
+## 7. 实现落点与边界
+
+| 位置 | 方案 |
 | --- | --- |
-| 结构 | 九屏对应路由可直达；刷新保持当前屏/标签；无 404 |
-| A 账号 | 登录（密码/短信/邮箱）、错误/限流、验证码刷新、租户；注册；找回；**激活链接与验证码**；**OAuth 回跳注册**；**MFA 验证与恢复**；SSO 成功/失败；退出 |
-| B 壳层 | 菜单权限过滤、当前高亮、面包屑、折叠、Ctrl+K 搜索（拼音/首字母）、多标签持久化、主题/语言/租户、403/404、≤992 抽屉 |
-| C 列表 | 10 类查询控件、18 组 ItemType、列设置抽屉、批量删除、删除全部（条件）、导出 5 格式、导入 4 格式（含 Zip）、统计行、图表切换、树表、只读、空/加载/错误 |
-| D 表单 | 全部控件、必填/长度/格式/JSON 校验、fieldErrors、只读、字段说明、上传预览/下载、未保存确认、保存反馈、单对象配置 |
-| E 工作台 | KPI、访问/监控图、系统信息、快捷入口、个人信息、登录/在线、布局拖动/隐藏/恢复/保存/重置、AI 诊断 SSE |
-| F 通知 | 铃铛未读、最近消息、分类/已读/时间/关键字、全部已读/删除、偏好、SSE 断线重连/轮询兜底、设备注册/注销 |
-| G 个人中心 | 资料保存（主键校验）、头像上传、改密规则、换绑验证码、第三方绑定/解绑、MFA 启停、注销二次确认 |
-| H 系统管理 | 权限树（6 位）、角色分配（主角色+角色组）、设置中心（5+4）、文件浏览/上传/压缩/移动/删除、无 meta 降级 |
-| J 体验 | 401/403/429、危险确认、按钮权限、XSS 清理、上传限制、11 语词表、暗色对比度、焦点可见 |
-| 工程 | `pnpm build`、`pnpm test:unit`、`dotnet build`、E2E 全绿；wwwroot 重新嵌入 |
+| `web/src/app/utils/user-nav.ts` | 纯逻辑：`parseUserId`、路径归一与识别、目标 ID 解析、`buildUserNavModel`；不依赖 Angular，便于 Node 单测 |
+| `web/src/app/components/user-nav.component.ts` | 只负责组合输入信号、目标摘要请求、`routerLink` 与渲染；使用现有 NG-ZORRO 图标，不引入新依赖 |
+| `web/src/app/layouts/layout.component.ts` | 在 `.tab-strip` 之后、`<router-outlet />` 之前放 `<app-user-nav />`；不放进资料页卡片 |
+| `web/src/app/pages/admin/user-detail.component.ts` | 新用户详情页：`/Admin/User/Detail`（查询 `Id` 或 `userId`）与 `/Admin/User/Detail/:id`；Edit 入口复用；`/Admin/User` 的 `/meta` 驱动字段展示，错误/空态/加载分离 |
+| `web/src/app/app.routes.ts` | 在布局 `**` 之前加入用户详情 / Edit 兼容路由；旧 `/Detail/:id` 形式保留可用 |
+| `web/src/app/utils/i18n.ts` | 导航与详情文案进 11 个语言词表；不手写实体字段标签；回退值沿用现有本地化服务 |
+| 权限与数据 | 只接受 `isSystemAdmin === true` 的他人上下文；目标摘要失败不阻断；不写 localStorage；不在非管理员页面发起他人查询 |
 
-### 7.3 交付信息
+**路由兼容**：资料详情链接使用 `/Admin/User/Detail?Id={id}`（后端 MVC 习惯），同时支持 `/Admin/User/Detail/{id}`。Angular 的主要进入点是用户列表和用户详情页；用户列表保留原有筛选、分页；用户详情显示统一 UserNav，避免编辑页与详情页出现不同导航。
 
-| 项 | 值 |
-| --- | --- |
-| 设计稿 | `Doc/UI设计/设计稿/Angular/Angular-设计稿.html`，4,148 行 / 412 KB |
-| 设计说明 | 本文 |
-| 外部依赖 | ng-zorro-antd 19.1.0 CSS（含 dark.css）、FontAwesome 6.7.2、ECharts 6.1.0 |
-| 本轮范围 | 只写两个设计文件；不改代码、不跑构建、不提交 git |
+---
+
+## 8. 设计稿自检（2026-12-20）
+
+- 画面：10 个 `<section class="screen">` 与 10 个切屏按钮一一对应；`#screen-*` 刷新恢复。
+- 离线：HTML 内联 NG-ZORRO 22.2.1（浅色 + 暗色）、Font Awesome 6.7.2 字体 CSS/woff2 与 ECharts 6.1.0；页面资源请求 0，所有外链只在正文“前往示例站”字样里。
+- 浏览器：本机 Playwright/Chromium 在 **1440 / 768 / 390** 三档视口、**浅色 / 暗色** 两套主题下打开全部 10 屏，共检查 **60 组**；控制台错误 **0**、页面 `pageerror` **0**、外部请求 **0**、页面级横向溢出 **0**。
+- 专项：UserNav 画面覆盖本人/管理员两种上下文、hover/focus/active、溢出渐隐、加载、长用户名、摘要回退、无目标/无权限、390px 两行、RTL 与主题令牌；1440 与 390 浅色、390 暗色以及资料页均已截图检查。
+- 脚本：抽取内嵌脚本用 `node --check` 校验，两个脚本均通过；浏览器打开后切屏、主题、宽度和动态滚动渐隐可工作。
+- 固定资源：设计稿中的 ECharts 仅在本地内嵌；生产构建不拷贝该设计稿，也不增加运行期依赖。
+
+> 本版不改列表/表单的业务字段规则与 `/meta` 渲染；新页面的实际渲染用阶段 C 的构建、单测和 Playwright 结果验收。
 
 ---
 
