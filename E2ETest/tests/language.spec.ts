@@ -38,7 +38,7 @@ test.describe('多语言切换', () => {
     // 英文
     await switchLanguage(page, 'English');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
-    await expect(page.locator('.ant-layout-sider')).toContainText('System');
+    await expect(page.locator('.ant-layout-sider')).toContainText('Audit log');
     await expect(page.locator('.ant-breadcrumb')).toContainText('User');
     await expect.poll(() => headerText(page)).toContain('Name');
     await expect(page.locator('[data-testid="language-switch"]')).toHaveAttribute('title', 'Language');
@@ -47,7 +47,7 @@ test.describe('多语言切换', () => {
     const menuRequest = page.waitForRequest((req) => req.url().includes('/Cube/MenuTree') && req.method() === 'GET');
     await switchLanguage(page, '日本語');
     await expect(page.locator('html')).toHaveAttribute('lang', 'ja-JP');
-    await expect(page.locator('.ant-layout-sider')).toContainText('システム');
+    await expect(page.locator('.ant-layout-sider')).toContainText('ユーザー');
     await expect(page.locator('.ant-breadcrumb')).toContainText('ユーザー');
     await expect.poll(() => headerText(page)).toContain('名前');
     await expect(page.locator('[data-testid="language-switch"]')).toHaveAttribute('title', '表示言語');
@@ -55,7 +55,7 @@ test.describe('多语言切换', () => {
 
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ja-JP');
-    await expect(page.locator('.ant-layout-sider')).toContainText('システム');
+    await expect(page.locator('.ant-layout-sider')).toContainText('ユーザー');
     expect(await page.evaluate(() => localStorage.getItem('cube.angular.lang'))).toBe('ja-JP');
   });
 

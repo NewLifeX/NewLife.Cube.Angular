@@ -135,22 +135,24 @@ async function installMocks(page: Page, state: TenantState, calls: SwitchCall[])
     if (/^\/Auth\/(Info|Tenants)$/i.test(path)) {
       (state.resolved ??= []).push({ path, ...resolved });
     }
+    const userInfoData = {
+      id: 1,
+      name: 'alice',
+      displayName: 'Alice',
+      enableTenant: true,
+      tenantId,
+      tenantName: tenantNameById(tenantId),
+      tenantCode: tenantCodeById(tenantId),
+      isSystemAdmin: state.isSystemAdmin !== false,
+      // 顶栏切换器只应看到后端的 GetSwitchable 结果
+      tenants: switchableTenants(state).map((item) => ({ id: item.tenantId, code: item.code, name: item.name })),
+    };
     if (/^\/Auth\/Info$/i.test(path)) {
-      return fulfillJson(route, {
-        code: 0,
-        data: {
-          id: 1,
-          name: 'alice',
-          displayName: 'Alice',
-          enableTenant: true,
-          tenantId,
-          tenantName: tenantNameById(tenantId),
-          tenantCode: tenantCodeById(tenantId),
-          isSystemAdmin: state.isSystemAdmin !== false,
-          // 顶栏切换器只应看到后端的 GetSwitchable 结果
-          tenants: switchableTenants(state).map((item) => ({ id: item.tenantId, code: item.code, name: item.name })),
-        },
-      });
+      return fulfillJson(route, { code: 0, data: userInfoData });
+    }
+    // 新版共享包 profile() 改走 /api/Admin/User/Info（资料页含邮箱/手机验证状态）
+    if (/^\/api\/Admin\/User\/Info$/i.test(path)) {
+      return fulfillJson(route, { code: 0, data: userInfoData });
     }
     if (/^\/Auth\/Tenants$/i.test(path)) {
       if (state.failLoad) return fulfillJson(route, { code: 500, message: '租户列表不可用' });

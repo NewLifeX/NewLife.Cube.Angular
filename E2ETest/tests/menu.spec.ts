@@ -70,6 +70,8 @@ test.describe('菜单与主题', () => {
       page.waitForEvent('load'),
       page.getByText('English', { exact: true }).click(),
     ]);
-    await expect(page.getByText('System', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
+    await page.goto('/Admin/User');
+    await expect(page.locator('.ant-layout-sider')).toContainText('Audit log');
   });
 });

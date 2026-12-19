@@ -62,7 +62,7 @@ test.describe('列表页', () => {
     await expect(page.locator('th', { hasText: '名称' })).toBeVisible({ timeout: 30_000 });
 
     await page.getByRole('button', { name: /图表/ }).click();
-    await expect(page.getByText('暂无图表')).toBeVisible();
+    await expect(page.locator('canvas').first()).toBeVisible({ timeout: 15_000 });
     await page.getByRole('button', { name: /表格/ }).click();
     await expect(page.locator('th', { hasText: '名称' })).toBeVisible();
   });
