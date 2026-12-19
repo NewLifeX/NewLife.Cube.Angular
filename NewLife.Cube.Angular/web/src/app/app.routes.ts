@@ -55,6 +55,26 @@ export const routes: Routes = [
         data: { title: '我的租户' },
       },
       {
+        path: 'Admin/User/Detail/:id',
+        loadComponent: () => import('./pages/admin/user-detail.component').then(m => m.UserDetailComponent),
+        data: { title: '用户详情' },
+      },
+      {
+        path: 'Admin/User/Detail',
+        loadComponent: () => import('./pages/admin/user-detail.component').then(m => m.UserDetailComponent),
+        data: { title: '用户详情' },
+      },
+      {
+        path: 'Admin/User/Edit/:id',
+        loadComponent: () => import('./pages/admin/user-detail.component').then(m => m.UserDetailComponent),
+        data: { title: '用户详情' },
+      },
+      {
+        path: 'Admin/User/Edit',
+        loadComponent: () => import('./pages/admin/user-detail.component').then(m => m.UserDetailComponent),
+        data: { title: '用户详情' },
+      },
+      {
         path: 'admin/server',
         loadComponent: () => import('./pages/admin/server-info.component').then(m => m.ServerInfoComponent),
         data: { title: '服务器信息' },

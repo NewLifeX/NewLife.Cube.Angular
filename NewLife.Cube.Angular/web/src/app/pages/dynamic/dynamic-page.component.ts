@@ -537,6 +537,9 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                   </td>
                 }
                 <td [nzRight]="true">
+                  @if (typePath === '/Admin/User') {
+                    <a nz-button nzType="link" nzSize="small" [routerLink]="['/Admin/User/Detail']" [queryParams]="{ Id: rowId(row) }" data-testid="user-detail-link">{{ 'userDetail.title' | t }}</a>
+                  }
                   <button nz-button nzType="link" nzSize="small" (click)="handleDetail(row)">{{ 'ai.ctxDetail' | t }}</button>
                   @if (typePath === '/Admin/Tenant' && memberLinkOf(row)) {
                     <a nz-button nzType="link" nzSize="small" [routerLink]="memberLinkOf(row)">{{ 'tenantMember.manage' | t }}</a>

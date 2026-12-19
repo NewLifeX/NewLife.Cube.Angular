@@ -35,6 +35,7 @@ import { MenuSearchComponent } from '../components/menu-search.component';
 import { AiAssistantComponent } from '../components/ai-assistant.component';
 import { NotifyBellComponent } from '../components/notify-bell.component';
 import { MenuItemsComponent } from '../components/menu-items.component';
+import { UserNavComponent } from '../components/user-nav.component';
 import { findMenuChain } from '../utils/menu-search';
 import { filterVisibleMenus, isExternalMenuUrl } from '../utils/menu-icon';
 import { LANGUAGES } from '../utils/i18n';
@@ -68,6 +69,7 @@ const TABS_KEY = 'cube.angular.tabs';
     MenuSearchComponent,
     NotifyBellComponent,
     MenuItemsComponent,
+    UserNavComponent,
     AiAssistantComponent,
     TranslatePipe,
   ],
@@ -270,6 +272,7 @@ const TABS_KEY = 'cube.angular.tabs';
               }
             </div>
           }
+          <app-user-nav></app-user-nav>
           <router-outlet />
         </nz-content>
       </nz-layout>
