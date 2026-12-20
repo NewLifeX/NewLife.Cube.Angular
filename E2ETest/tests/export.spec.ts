@@ -21,7 +21,7 @@ async function exportVia(page: Page, label: string, value: string): Promise<stri
     await page.keyboard.press('Escape');
     await expect(page.locator('.ant-dropdown:visible')).toHaveCount(0);
   }
-  await page.getByRole('button', { name: /导\s*出/ }).click();
+  await page.getByTestId('list-advanced').click();
   const item = page.locator('.ant-dropdown:visible .ant-dropdown-menu-item').filter({ hasText: label });
   await expect(item).toBeVisible();
   const downloadPromise = page.waitForEvent('download', { timeout: 20_000 });

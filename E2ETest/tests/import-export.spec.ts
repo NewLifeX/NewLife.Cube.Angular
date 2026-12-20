@@ -11,7 +11,7 @@ test.describe('导入导出（Zip）', () => {
     await expect(page.locator('th', { hasText: '名称' })).toBeVisible({ timeout: 30_000 });
 
     const downloadPromise = page.waitForEvent('download', { timeout: 20_000 });
-    await page.getByRole('button', { name: /导\s*出/ }).click();
+    await page.getByTestId('list-advanced').click();
     await page.locator('.ant-dropdown-menu-item').filter({ hasText: '导出 Zip' }).click();
     const download = await downloadPromise;
     // 导出地址必须是同源单斜杠路径（曾出现 //Admin/User 被解析成 http://admin/User）
@@ -49,4 +49,3 @@ test.describe('导入导出（Zip）', () => {
     await page.request.delete(`/api/Admin/User?q=${encodeURIComponent(name)}`);
   });
 });
-

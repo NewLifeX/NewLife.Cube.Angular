@@ -150,14 +150,21 @@ test.describe('批量操作', () => {
       await page.goto(LIST_PATH);
       await expect(page.locator('th', { hasText: '名称' })).toBeVisible({ timeout: 30_000 });
 
-      // 无条件：直接拒绝
-      await page.getByRole('button', { name: /删除全部/ }).click();
-      await expect(page.locator('.ant-message')).toContainText('请先设置查询条件');
+      // 无条件：高级菜单里的删除全部禁用，不会打开确认框
+      await page.getByTestId('list-advanced').click();
+      const menu = page.locator('.ant-dropdown:visible');
+      const deleteAll = menu.locator('[data-action="delete-all"]');
+      await expect(deleteAll).toHaveAttribute('aria-disabled', 'true');
       await expect(page.locator('.ant-modal').filter({ hasText: '删除全部' })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
 
       // 带条件：二次确认弹窗展示条件
       await searchRole(page, roleName, 2);
-      await page.getByRole('button', { name: /删除全部/ }).click();
+      await page.getByTestId('list-advanced').click();
+      const enabledDeleteAll = page.locator('.ant-dropdown:visible [data-action="delete-all"]');
+      await expect(enabledDeleteAll).toHaveAttribute('aria-disabled', 'false');
+      await enabledDeleteAll.click();
       const modal = page.locator('.ant-modal').filter({ hasText: '删除全部' });
       await expect(modal).toBeVisible();
       await expect(modal).toContainText(`RoleId=${roleId}`);

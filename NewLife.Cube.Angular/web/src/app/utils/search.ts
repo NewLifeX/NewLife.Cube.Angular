@@ -144,6 +144,18 @@ export function isUserField(field: DataField): boolean {
   return (field.itemType ?? '').toLowerCase() === 'user';
 }
 
+/** 是否多选搜索项（显式 multiple 或后端多选 ItemType） */
+export function isMultiSearchField(field: DataField): boolean {
+  const itemType = (field.itemType ?? '').trim().toLowerCase();
+  return (
+    field.multiple === true ||
+    itemType === 'multipleselect' ||
+    itemType === 'lovtablemulti' ||
+    itemType === 'checkbox' ||
+    itemType === 'checkboxes'
+  );
+}
+
 /** 取关键字查询项；关键字单独放在动作区，不参与普通条件折叠 */
 export function findKeywordField(fields: DataField[]): DataField | undefined {
   return fields.find((field) => isKeywordField(field));
@@ -224,6 +236,11 @@ export function buildSearchParams(
     }
     const value = form[field.name];
     if (isEmptySearchValue(value)) continue;
+    if (isMultiSearchField(field) && Array.isArray(value)) {
+      const joined = value.map((item) => String(item)).join(',');
+      if (joined) params[field.name] = joined;
+      continue;
+    }
     params[field.name] = typeof value === 'string' ? value.trim() : value;
   }
 

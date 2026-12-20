@@ -696,6 +696,19 @@ textarea.ant-input {
 .ant-table-small .ant-table-tbody > tr > td {
   padding: 8px 12px;
 }
+html[data-cube-density='compact'] .dynamic-list-table .ant-table-thead > tr > th,
+html[data-cube-density='compact'] .dynamic-list-table .ant-table-tbody > tr > td {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+html[data-cube-density='medium'] .dynamic-list-table .ant-table-thead > tr > th,
+html[data-cube-density='medium'] .dynamic-list-table .ant-table-tbody > tr > td {
+  padding: 8px 12px;
+}
+html[data-cube-density='comfortable'] .dynamic-list-table .ant-table-thead > tr > th,
+html[data-cube-density='comfortable'] .dynamic-list-table .ant-table-tbody > tr > td {
+  padding: 14px 16px;
+}
 .ant-table-summary > tr > td {
   background: var(--bg-fill-2);
   font-weight: 500;

@@ -56,7 +56,9 @@ test.describe('多标签页右键菜单', () => {
     const userTab = page.locator('.tab-strip [data-tab-id="/Admin/User"]');
     await userTab.click({ button: 'right' });
     const userResponse = page.waitForResponse(
-      (response) => response.request().method() === 'GET' && /\/api\/Admin\/User\?/.test(response.url()),
+      (response) =>
+        response.request().method() === 'GET' &&
+        /\/api\/Admin\/User(?:\?|$)/.test(response.url()),
       { timeout: 20_000 },
     );
     await page.getByTestId('tab-context-menu').locator('[data-action="refresh"]').click();

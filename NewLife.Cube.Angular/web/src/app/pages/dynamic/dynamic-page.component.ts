@@ -6,6 +6,7 @@ import {
   OnDestroy,
   OnInit,
   QueryList,
+  ViewChild,
   ViewChildren,
   ChangeDetectionStrategy,
   effect,
@@ -60,6 +61,7 @@ import { ApiService } from '../../services/api.service';
 import { I18nService } from '../../services/i18n.service';
 import { UserService } from '../../services/user.service';
 import { PrefsService } from '../../services/prefs.service';
+import { AppService } from '../../services/app.service';
 import { AiService } from '../../services/ai.service';
 import { DirtyStateService } from '../../services/dirty-state.service';
 import { FieldInputComponent } from '../../components/field-input.component';
@@ -76,6 +78,7 @@ import {
   conditionFieldsOf,
   findKeywordField,
   isKeywordField,
+  isMultiSearchField,
   isRangeField,
   isUserField,
   mapProviderField,
@@ -100,6 +103,7 @@ import { resolvePageMenu, type PageMenuInfo } from '../../utils/menu-search';
 import { formatFieldValue, rowKeyOf } from '../../utils/format';
 import { mergeAiFillValues } from '../../utils/ai';
 import { resolveError } from '../../utils/http';
+import { withPagination } from '../../utils/pagination';
 import { normalizeImportResult, toImportErrorCsv, type ImportResult } from '../../utils/import-result';
 import { IMPORT_ACCEPT } from '../../utils/sanitize';
 import { ENABLE_FIELD_NAME, boolOf, buildEnableBody, canToggleEnableField, cellClass, cellText, isEnableField, rowClassOf } from '../../utils/table';
@@ -292,6 +296,7 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                     @case ('select') {
                       <nz-select [ngModel]="searchForm[field.name]" (ngModelChange)="onSearchValueChange(field, $event)"
                         nzAllowClear nzShowSearch style="width: 100%"
+                        [nzMode]="isMultiSelect(field) ? 'multiple' : 'default'"
                         [nzPlaceHolder]="('common.selectPrefix' | t) + (field.displayName || field.name)">
                         @for (option of dataSourceOptions(field); track option.value) {
                           <nz-option [nzValue]="option.value" [nzLabel]="option.label"></nz-option>
@@ -398,40 +403,52 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                 {{ item.displayName || item.name }}
               </button>
             }
-            @if (canDelete) {
-              <button *nzSpaceItem nz-button nzDanger type="button" (click)="openDeleteAll()">
-                <span nz-icon nzType="delete"></span>{{ 'list.deleteAll' | t }}</button>
-            }
-            @if (canDevelop) {
-              <button *nzSpaceItem nz-button nz-dropdown [nzDropdownMenu]="developMenu">
-                <span nz-icon nzType="thunderbolt"></span>{{ 'list.advanced' | t }}<span nz-icon nzType="down"></span>
-              </button>
-              <nz-dropdown-menu #developMenu="nzDropdownMenu">
-                <ul nz-menu>
-                  @for (item of developActions; track item.act) {
-                    <li nz-menu-item [class.danger-item]="item.danger" (click)="handleDevelop(item.act, item.label)">{{ item.label }}</li>
-                  }
-                </ul>
-              </nz-dropdown-menu>
-            }
           </nz-space>
 
           <nz-space>
-            @if (showToolbar && canExport) {
-              <button *nzSpaceItem nz-button nz-dropdown [nzDropdownMenu]="exportMenu">
-                <span nz-icon nzType="download"></span>{{ 'permission.flagExport' | t }}<span nz-icon nzType="down"></span>
+            <nz-select *nzSpaceItem nzSize="small" style="width: 108px" data-testid="list-density"
+              [ngModel]="appService.density()" (ngModelChange)="appService.setDensity($event)">
+              <nz-option nzValue="compact" [nzLabel]="'density.compact' | t"></nz-option>
+              <nz-option nzValue="medium" [nzLabel]="'density.medium' | t"></nz-option>
+              <nz-option nzValue="comfortable" [nzLabel]="'density.comfortable' | t"></nz-option>
+            </nz-select>
+            @if (showAdvanced) {
+              <button *nzSpaceItem nz-button nz-dropdown [nzDropdownMenu]="advancedMenu" data-testid="list-advanced">
+                <span nz-icon nzType="thunderbolt"></span>{{ 'list.advanced' | t }}<span nz-icon nzType="down"></span>
               </button>
-              <nz-dropdown-menu #exportMenu="nzDropdownMenu">
-                <ul nz-menu>
-                  @for (opt of exportOptions; track opt.key) {
-                    <li nz-menu-item (click)="handleExport(opt.key)">{{ opt.label }}</li>
+              <nz-dropdown-menu #advancedMenu="nzDropdownMenu">
+                <ul nz-menu data-testid="list-advanced-menu">
+                  @if (canExport) {
+                    @for (opt of exportOptions; track opt.key) {
+                      <li nz-menu-item (click)="handleExport(opt.key)">{{ opt.label }}</li>
+                    }
+                    <li nz-menu-divider></li>
+                  }
+                  @if (canImport) {
+                    <li nz-menu-item data-action="import" (click)="openImportPicker()">
+                      <span nz-icon nzType="upload"></span>{{ 'list.import' | t }}</li>
+                    <li nz-menu-divider></li>
+                  }
+                  @if (canDelete) {
+                    <li nz-menu-item data-action="delete-selected" [nzDisabled]="!checkedIds.size"
+                      [attr.aria-disabled]="!checkedIds.size"
+                      (click)="checkedIds.size && confirmBatchDeleteFromMenu()">
+                      <span nz-icon nzType="delete"></span>{{ 'list.deleteSelected' | t }}</li>
+                    <li nz-menu-item data-action="delete-all" [nzDisabled]="!hasDeleteAllCondition"
+                      [attr.aria-disabled]="!hasDeleteAllCondition"
+                      [nzDanger]="true" (click)="hasDeleteAllCondition && openDeleteAll()">
+                      <span nz-icon nzType="delete"></span>{{ 'list.deleteAll' | t }}</li>
+                    <li nz-menu-divider></li>
+                  }
+                  @if (canDevelop) {
+                    @for (item of developActions; track item.act) {
+                      <li nz-menu-item [class.danger-item]="item.danger" (click)="handleDevelop(item.act, item.label)">{{ item.label }}</li>
+                    }
                   }
                 </ul>
               </nz-dropdown-menu>
             }
-            @if (showToolbar && canImport) {
-              <button *nzSpaceItem nz-button type="button" [nzLoading]="importing" (click)="importInput.click()">
-                <span nz-icon nzType="upload"></span>{{ 'list.import' | t }}</button>
+            @if (canImport) {
               <input #importInput type="file" class="hidden-input" [accept]="importAccept" (change)="onImportFile($event)" />
             }
           </nz-space>
@@ -465,6 +482,7 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
 
         <nz-table
           #basicTable
+          class="dynamic-list-table"
           [style.display]="viewMode === 'table' ? null : 'none'"
           [nzData]="displayData"
           [nzLoading]="loading"
@@ -976,6 +994,7 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
 })
 export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked {
   @ViewChildren('chartContainer') chartContainers!: QueryList<ElementRef<HTMLDivElement>>;
+  @ViewChild('importInput') importInput?: ElementRef<HTMLInputElement>;
 
   typePath = '';
   setting: PageSetting = {};
@@ -1072,6 +1091,16 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     return this.setting.enableToolbar !== false;
   }
 
+  /** 高级菜单：导入导出与危险操作的唯一入口，存在任一可用动作时显示 */
+  get showAdvanced(): boolean {
+    return this.showToolbar && (this.canExport || this.canImport || this.canDelete || this.canDevelop);
+  }
+
+  /** 删除全部必须先有查询条件，菜单项据此禁用 */
+  get hasDeleteAllCondition(): boolean {
+    return Object.keys(this.searchParams()).length > 0;
+  }
+
   get showFooter(): boolean {
     return this.setting.enableFooter !== false;
   }
@@ -1165,6 +1194,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     private message: NzMessageService,
     private dirtyState: DirtyStateService,
     private i18n: I18nService,
+    public appService: AppService,
   ) {
     // 用户信息与菜单可能晚于页面初始化返回，权限就绪后重算按钮可见性
     effect(() => {
@@ -1454,12 +1484,8 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     this.loading = true;
     this.loadError = '';
     try {
-      const params = this.searchParams();
-      const res = await this.api.page.getList(this.typePath, {
-        pageIndex: this.pageIndex - 1,
-        pageSize: this.pageSize,
-        ...params,
-      });
+      const params = withPagination(this.searchParams(), this.pageIndex, this.pageSize);
+      const res = await this.api.page.getList(this.typePath, params);
       this.tableData = res.data || [];
       this.statData = (res as unknown as { stat?: Record<string, any> }).stat ?? null;
       if (res.page) this.total = res.page.totalCount || 0;
@@ -1630,6 +1656,11 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   onSearchValueChange(field: DataField, value: unknown) {
     // 外键搜索提交关联键（数字），其它字段保持原值
     this.searchForm[field.name] = normalizeSearchValue(field, value);
+  }
+
+  /** 搜索下拉是否为多选 */
+  isMultiSelect(field: DataField): boolean {
+    return isMultiSearchField(field);
   }
 
   // ── 选择 ──
@@ -2088,6 +2119,13 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     }
   }
 
+  /** 从高级菜单发起删除选中：先确认再复用批量删除 */
+  confirmBatchDeleteFromMenu() {
+    if (!this.checkedIds.size) return;
+    if (typeof window !== 'undefined' && !window.confirm(this.t('list.deleteSelectedConfirm'))) return;
+    void this.handleBatchDelete();
+  }
+
   /** 批量启用/停用：POST {type}/enableSelect|disableSelect，主键放 keys；结果提示后清空勾选并刷新 */
   async handleBatchEnable(enable: boolean) {
     if (!this.checkedIds.size || this.batchEnableLoading) return;
@@ -2229,6 +2267,11 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   }
 
   // ── 导入导出 ──
+  /** 从高级菜单打开文件选择框（模板引用在嵌入视图外，用 ViewChild 访问） */
+  openImportPicker() {
+    this.importInput?.nativeElement.click();
+  }
+
   handleExport(format: string) {
     const params = this.searchParams();
     // 共享包 buildExportUrl 只拼 {type}/export，实体导出端点在 /api 前缀下；
@@ -2295,10 +2338,27 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
       ? this.t('list.actionClearConfirm')
        : this.t('list.actionConfirm', label));
     if (!confirmed) return;
-    this.api.api.client.get(`${this.typePath}/Develop`, { params: { act } }).then((res) => {
+    void this.requestDevelop(act).then((res) => {
       this.message.success((res.data as { message?: string })?.message || this.t('common.success'));
       if (act !== 'Backup') void this.loadData();
-    }).catch((error) => this.message.error(resolveError(error).message || this.t('common.failed')));
+      }).catch((error) => this.message.error(resolveError(error).message || this.t('common.failed')));
+  }
+
+  /**
+   * 调用开发操作端点。
+   *
+   * 最新 NewLife.Cube 的程序集把 `[HttpGet("Develop")]` 叠加到控制器级
+   * `[action]` 路由后实际地址是 `.../Develop/Develop`；先试文档约定路径，
+   * 仅在服务端回“数据[Develop]不存在”时兼容双段路径。
+   */
+  private async requestDevelop(act: string) {
+    try {
+      return await this.api.api.client.get(`${this.typePath}/Develop`, { params: { act } });
+    } catch (error) {
+      const message = resolveError(error).message || '';
+      if (!/不存在|does not exist/i.test(message)) throw error;
+      return await this.api.api.client.get(`${this.typePath}/Develop/Develop`, { params: { act } });
+    }
   }
 
   // ── 图表 ──

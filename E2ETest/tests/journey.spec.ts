@@ -118,7 +118,7 @@ test('登录 → 工作台 → 列表/搜索/新增/导出 → 通知 → 个人
     await expect(page.locator(ROW, { hasText: name })).toHaveCount(1, { timeout: 15000 });
 
     // ── 7. 导出 CSV：真实 download + 文件名 ─────────────────────────────
-    await page.getByRole('button', { name: /导出/ }).click();
+    await page.getByTestId('list-advanced').click();
     const exportItem = page.locator('.ant-dropdown:visible .ant-dropdown-menu-item').filter({ hasText: '导出 CSV' });
     await expect(exportItem).toBeVisible();
     const downloadPromise = page.waitForEvent('download', { timeout: 20000 });
