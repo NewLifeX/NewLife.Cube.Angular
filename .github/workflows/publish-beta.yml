@@ -63,28 +63,45 @@ jobs:
     - name: Pack
       run: dotnet pack --no-build --version-suffix ${{ env.VERSION }} -c Release -o out NewLife.Cube.Angular/NewLife.Cube.Angular.csproj
 
+    - name: Upload NuGet artifacts
+      if: github.event_name != 'pull_request'
+      uses: actions/upload-artifact@v4
+      with:
+        name: nuget-packages-${{ github.run_id }}
+        path: out/*
+
     # 两条发布通道：
     #   1) 仓库 Secrets 配了 NUGET_KEY（或 NUGET_API_KEY）时优先用长期 API Key，兼容每月轮换的旧流程；
-    #   2) 未配置时才走 OIDC 可信发布（nuget.org 上需为 NewLifeX/NewLife.Cube.Angular 的发布工作流建策略）。
+    #   2) 未配置 API Key 且仓库 Variables 配了 NUGET_OIDC_USER 时走 OIDC 可信发布；
+    #      nuget.org 上需由该用户为 NewLifeX/NewLife.Cube.Angular 的发布工作流建策略。
     - name: NuGet login (OIDC)
       id: nuget-login
-      if: github.event_name != 'pull_request' && env.HAS_NUGET_KEY != 'true'
+      if: github.event_name != 'pull_request' && env.HAS_NUGET_KEY != 'true' && vars.NUGET_OIDC_USER != ''
       uses: NuGet/login@v1
       with:
-        user: BigStone
+        user: ${{ vars.NUGET_OIDC_USER }}
+
+    - name: Check NuGet.org credentials
+      id: nuget-creds
+      if: github.event_name != 'pull_request'
+      env:
+        OIDC_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+      run: |
+        if [ "${{ env.HAS_NUGET_KEY }}" = "true" ] || [ -n "$OIDC_KEY" ]; then
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+          echo "::warning::未配置 NuGet.org 发布凭据（NUGET_KEY 或 vars.NUGET_OIDC_USER）；本次发布到 GitHub Packages 并生成构建产物。"
+        fi
 
     - name: Publish to GitHub Packages
       if: github.event_name != 'pull_request'
       run: |
-        dotnet nuget push ./out/*.nupkg --skip-duplicate --source https://nuget.pkg.github.com/NewLifeX/index.json --api-key ${{ github.token }}
+        dotnet nuget push ./out/*.nupkg --skip-duplicate --source https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json --api-key ${{ github.token }}
 
     - name: Publish to NuGet.org
-      if: github.event_name != 'pull_request'
+      if: github.event_name != 'pull_request' && steps.nuget-creds.outputs.enabled == 'true'
       env:
         NUGET_API_KEY: ${{ secrets.NUGET_KEY || secrets.NUGET_API_KEY || steps.nuget-login.outputs.NUGET_API_KEY }}
       run: |
-        if [ -z "$NUGET_API_KEY" ]; then
-          echo "::error::未取到 NuGet 令牌：请在仓库 Secrets 配置 NUGET_KEY（每月轮换），或在 nuget.org 为 NewLifeX/NewLife.Cube.Angular 的发布工作流配置可信发布策略"
-          exit 1
-        fi
         dotnet nuget push ./out/*.nupkg --skip-duplicate --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"
