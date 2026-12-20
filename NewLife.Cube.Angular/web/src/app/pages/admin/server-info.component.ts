@@ -86,6 +86,16 @@ interface AssemblyRow {
         <nz-alert nzType="error" [nzMessage]="errorMessage" nzShowIcon style="margin-bottom: 16px"></nz-alert>
       }
 
+      @if (overviewRows.length) {
+        <nz-card nzSize="small" style="margin-bottom: 16px">
+          <nz-descriptions nzSize="small" [nzColumn]="2" nzBordered>
+            @for (row of overviewRows; track row.key) {
+              <nz-descriptions-item [nzTitle]="row.labelKey | t">{{ row.value }}</nz-descriptions-item>
+            }
+          </nz-descriptions>
+        </nz-card>
+      }
+
       <nz-card nzSize="small">
         <nz-tabs>
           <nz-tab [nzTitle]="'tools.tabServer' | t">
@@ -98,6 +108,22 @@ interface AssemblyRow {
               </tbody>
             </nz-table>
             @if (!serverVars.length) { <nz-empty [nzNotFoundContent]="'common.empty' | t"></nz-empty> }
+          </nz-tab>
+
+          <nz-tab [nzTitle]="'serverInfo.session' | t">
+            <nz-table [nzData]="sessions" nzSize="small" [nzShowPagination]="false" [nzFrontPagination]="false">
+              <thead><tr><th nzWidth="240px">{{ 'common.name' | t }}</th><th>{{ 'common.value' | t }}</th></tr></thead>
+              <tbody>
+                @for (row of sessions; track $index) {
+                  <tr><td>{{ row.name }}</td><td class="mono">{{ row.value }}</td></tr>
+                }
+              </tbody>
+            </nz-table>
+            @if (!sessions.length) { <nz-empty [nzNotFoundContent]="'common.empty' | t"></nz-empty> }
+          </nz-tab>
+
+          <nz-tab [nzTitle]="'serverInfo.cache' | t">
+            <p class="cache-summary">{{ 'serverInfo.cache' | t }}: <b>{{ cacheCount }}</b></p>
           </nz-tab>
 
           <nz-tab [nzTitle]="'tools.tabModules' | t">
@@ -145,6 +171,9 @@ export class ServerInfoComponent implements OnInit {
   serverVars: NameValue[] = [];
   processes: ProcessRow[] = [];
   assemblies: AssemblyRow[] = [];
+  overview: Record<string, unknown> = {};
+  sessions: NameValue[] = [];
+  cacheCount = 0;
   loading = false;
   loadingProcess = false;
   loadingAssembly = false;
@@ -166,12 +195,24 @@ export class ServerInfoComponent implements OnInit {
     this.errorMessage = '';
     this.denied = false;
     try {
-      const res = await this.api.api.client.get('/api/Admin/Index/ServerVarList');
-      const data = (res.data as { data?: { server?: NameValue[]; request?: NameValue[] } })?.data;
+      const [mainRes, varRes, sessionRes, cacheRes] = await Promise.all([
+        this.api.api.client.get('/api/Admin/Index/Main'),
+        this.api.api.client.get('/api/Admin/Index/ServerVarList'),
+        this.api.api.client.get('/api/Admin/Index/SessionList'),
+        this.api.api.client.get('/api/Admin/Index/CacheList'),
+      ]);
+      this.overview = ((mainRes.data as { data?: Record<string, unknown> })?.data ?? {}) as Record<string, unknown>;
+      const data = (varRes.data as { data?: { server?: NameValue[]; request?: NameValue[] } })?.data;
       this.serverVars = [
         ...(data?.server ?? []).map((item) => ({ name: String(item.name ?? ''), value: sanitizeHtml(String(item.value ?? '')) })),
         ...(data?.request ?? []).map((item) => ({ name: 'Request.' + item.name, value: String(item.value ?? '') })),
       ];
+      const sessionBody = (sessionRes.data as { data?: { items?: NameValue[]; extra?: NameValue[] } })?.data ?? {};
+      this.sessions = [...(sessionBody.items ?? []), ...(sessionBody.extra ?? [])].map((item) => ({
+        name: String(item.name ?? ''),
+        value: String(item.value ?? ''),
+      }));
+      this.cacheCount = Number((cacheRes.data as { data?: { count?: number } })?.data?.count ?? 0) || 0;
     } catch (error) {
       // 服务器信息只对系统管理员开放：403 显式提示「需要系统管理员权限」，而不是笼统的加载失败
       const status = (error as { status?: number })?.status
@@ -184,6 +225,47 @@ export class ServerInfoComponent implements OnInit {
     }
     void this.loadProcesses();
     void this.loadAssemblies();
+  }
+
+  /** 服务器概览：系统、主机、操作系统、处理器、内存、时间 */
+  get overviewRows(): { key: string; labelKey: string; value: string }[] {
+    const s = this.overview;
+    if (!s || !Object.keys(s).length) return [];
+    const text = (value: unknown) => (value === null || value === undefined || value === '' ? '-' : String(value));
+    const mb = (value: unknown) => {
+      const number = Number(value);
+      return Number.isFinite(number) && number > 0 ? `${number.toLocaleString()} MB` : '-';
+    };
+    const rate = Number(s['cpuRate'] ?? 0);
+    return [
+      { key: 'application', labelKey: 'serverInfo.application', value: text(s['applicationTitle'] || s['application']) },
+      { key: 'system', labelKey: 'serverInfo.system', value: text(s['system']) },
+      { key: 'path', labelKey: 'serverInfo.path', value: text(s['path']) },
+      { key: 'host', labelKey: 'serverInfo.host', value: text(s['host']) },
+      { key: 'local', labelKey: 'serverInfo.local', value: text(s['local']) },
+      { key: 'remote', labelKey: 'serverInfo.remote', value: text(s['remote']) },
+      { key: 'machineUser', labelKey: 'serverInfo.machineUser', value: text(s['machineUser']) },
+      { key: 'machineProduct', labelKey: 'serverInfo.machineProduct', value: text(s['machineProduct']) },
+      { key: 'machineId', labelKey: 'serverInfo.machineId', value: text(s['machineId']) },
+      { key: 'os', labelKey: 'serverInfo.os', value: text(s['os']) },
+      { key: 'osVersion', labelKey: 'serverInfo.osVersion', value: text(s['osVersion']) },
+      { key: 'processor', labelKey: 'serverInfo.processor', value: text(s['processor']) },
+      { key: 'processorCount', labelKey: 'serverInfo.processorCount', value: text(s['processorCount']) },
+      { key: 'cpuRate', labelKey: 'serverInfo.cpuRate', value: Number.isFinite(rate) && rate > 0 ? `${(rate * 100).toFixed(1)}%` : '-' },
+      { key: 'temperature', labelKey: 'serverInfo.temperature', value: Number(s['temperature'] ?? 0) > 0 ? `${s['temperature']} ℃` : '-' },
+      { key: 'totalMemory', labelKey: 'serverInfo.totalMemory', value: mb(s['totalMemory']) },
+      { key: 'availableMemory', labelKey: 'serverInfo.availableMemory', value: mb(s['availableMemory']) },
+      { key: 'workingSet', labelKey: 'serverInfo.workingSet', value: mb(s['workingSet']) },
+      { key: 'privateMemory', labelKey: 'serverInfo.privateMemory', value: mb(s['privateMemory']) },
+      { key: 'gcMemory', labelKey: 'serverInfo.gcMemory', value: mb(s['gcMemory']) },
+      { key: 'version', labelKey: 'serverInfo.version', value: text(s['version']) },
+      { key: 'dotnetVersion', labelKey: 'serverInfo.dotnetVersion', value: text(s['runtimeVersion']) },
+      { key: 'openTime', labelKey: 'serverInfo.openTime', value: text(s['openTime']) },
+      { key: 'serverTime', labelKey: 'serverInfo.serverTime', value: text(s['serverTime']) },
+      { key: 'startedAt', labelKey: 'serverInfo.startedAt', value: text(s['startedAt']) },
+      { key: 'gc', labelKey: 'serverInfo.gc', value: text(s['gc']) },
+      { key: 'cache', labelKey: 'serverInfo.cache', value: String(this.cacheCount) },
+    ];
   }
 
   async loadProcesses() {
