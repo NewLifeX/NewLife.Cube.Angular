@@ -8,7 +8,6 @@ import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzCardModule } from 'ng-zorro-antd/card';
 import { NzEmptyModule } from 'ng-zorro-antd/empty';
 import { NzIconModule } from 'ng-zorro-antd/icon';
-import { NzPopconfirmModule } from 'ng-zorro-antd/popconfirm';
 import { NzSpinModule } from 'ng-zorro-antd/spin';
 import { NzTableModule } from 'ng-zorro-antd/table';
 import { NzTabsModule } from 'ng-zorro-antd/tabs';
@@ -45,10 +44,8 @@ interface AssemblyRow {
  * 维护工具（H-06）。
  *
  * 覆盖数据库/模型/值集/通知发送等管理入口，并聚合服务器变量、进程模块、程序集，
- * 提供重启与释放内存（开发模式与系统管理员可用）。
- *
- * 按 SPA-55n 约定：服务器信息是独立的只读页（`/admin/server`，路由 `Admin/Index`），
- * 本页的「维护操作」标签只保留可执行动作，不再充当服务器信息页。
+ * 按 SPA-55n 约定：服务器信息是独立的只读页（`/Admin/Index/Main`），
+ * 本页不再提供重启和释放内存；系统诊断统一由 AI 助手承担。
  */
 @Component({
   selector: 'app-admin-tools',
@@ -62,7 +59,6 @@ interface AssemblyRow {
     NzCardModule,
     NzEmptyModule,
     NzIconModule,
-    NzPopconfirmModule,
     NzSpinModule,
     NzTableModule,
     NzTabsModule,
@@ -154,10 +150,8 @@ interface AssemblyRow {
             <div class="danger-zone">
               <nz-alert nzType="warning" [nzMessage]="'tools.warning' | t" nzShowIcon></nz-alert>
               <div class="action-row">
-                <button nz-button nzType="primary" [nzLoading]="freeing" (click)="freeMemory()">{{ 'tools.freeMemory' | t }}</button>
-                <button nz-button nzType="primary" nzDanger nz-popconfirm [nzPopconfirmTitle]="'tools.restartConfirm' | t" (nzOnConfirm)="restart()">{{ 'tools.restart' | t }}</button>
                 <button nz-button (click)="resetLayout()">{{ 'tools.resetLayout' | t }}</button>
-                <a nz-button routerLink="/admin/server">{{ 'server.title' | t }}</a>
+                <a nz-button routerLink="/Admin/Index/Main">{{ 'server.title' | t }}</a>
               </div>
             </div>
           </nz-tab>
@@ -214,7 +208,6 @@ export class ToolsComponent implements OnInit {
   assemblies: AssemblyRow[] = [];
   loadingProcess = false;
   loadingAssembly = false;
-  freeing = false;
   errorMessage = '';
 
   constructor(
@@ -264,28 +257,6 @@ export class ToolsComponent implements OnInit {
       this.assemblies = [];
     } finally {
       this.loadingAssembly = false;
-    }
-  }
-
-  async freeMemory() {
-    this.freeing = true;
-    try {
-      const res = await this.api.api.client.get('/api/Admin/Index/MemoryFree');
-      const body = res.data as { message?: string; data?: unknown };
-      this.message.success(body?.message || this.i18n.t('tools.msgMemoryFreed'));
-    } catch (error) {
-      this.message.error(resolveError(error).message || this.i18n.t('common.failed'));
-    } finally {
-      this.freeing = false;
-    }
-  }
-
-  async restart() {
-    try {
-      await this.api.api.client.post('/api/Admin/Index/Restart');
-      this.message.success(this.i18n.t('tools.msgRestarting'));
-    } catch (error) {
-      this.message.error(resolveError(error).message || this.i18n.t('tools.errRestartFailed'));
     }
   }
 
