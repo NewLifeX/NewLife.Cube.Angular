@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit, ViewChild, effect } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, effect } from '@angular/core';
 
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { Subscription } from 'rxjs';
@@ -42,6 +42,7 @@ import { LANGUAGES } from '../utils/i18n';
 import { resolveError } from '../utils/http';
 import { tenantErrorMessage } from '../utils/tenant';
 import { TranslatePipe } from '../utils/translate.pipe';
+import { clampTabMenuPosition, getTabMenuState, type TabMenuAction, type TabMenuState } from '../utils/tab-menu';
 
 const TABS_KEY = 'cube.angular.tabs';
 
@@ -255,10 +256,17 @@ const TABS_KEY = 'cube.angular.tabs';
             <div class="tab-strip">
               @for (t of tabs; track t.id) {
                 <nz-tag
+                  role="tab"
+                  tabindex="0"
+                  aria-haspopup="menu"
+                  [attr.data-tab-id]="t.id"
+                  [attr.aria-selected]="t.id === activeTabId"
                   [nzMode]="t.closable ? 'closeable' : 'default'"
                   [nzColor]="t.id === activeTabId ? 'blue' : undefined"
                   (click)="activateTab(t)"
                   (nzOnClose)="closeTabAndNavigate(t.id)"
+                  (contextmenu)="openTabMenu($event, t)"
+                  (keydown)="onTabKeydown($event, t)"
                 >
                   {{ t.title }}
                 </nz-tag>
@@ -271,6 +279,59 @@ const TABS_KEY = 'cube.angular.tabs';
                 <button nz-button nzType="link" nzSize="small" (click)="closeAll()">{{ appService.t('tabs.closeAll') }}</button>
               }
             </div>
+            @if (tabMenuVisible && tabMenuTarget) {
+              <div
+                #tabContextMenu
+                class="tab-context-menu"
+                role="menu"
+                data-testid="tab-context-menu"
+                [style.left.px]="tabMenuLeft"
+                [style.top.px]="tabMenuTop"
+                (contextmenu)="$event.preventDefault()"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="tab-context-item"
+                  data-action="refresh"
+                  [disabled]="!tabMenuState.refresh"
+                  (click)="runTabMenu('refresh')"
+                >
+                  {{ appService.t('tabs.refresh') }}
+                </button>
+                <div class="tab-context-separator" role="separator"></div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="tab-context-item"
+                  data-action="close"
+                  [disabled]="!tabMenuState.close"
+                  (click)="runTabMenu('close')"
+                >
+                  {{ appService.t('tabs.close') }}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="tab-context-item"
+                  data-action="close-others"
+                  [disabled]="!tabMenuState.closeOthers"
+                  (click)="runTabMenu('closeOthers')"
+                >
+                  {{ appService.t('tabs.closeOthers') }}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="tab-context-item"
+                  data-action="close-all"
+                  [disabled]="!tabMenuState.closeAll"
+                  (click)="runTabMenu('closeAll')"
+                >
+                  {{ appService.t('tabs.closeAll') }}
+                </button>
+              </div>
+            }
           }
           <app-user-nav></app-user-nav>
           <router-outlet />
@@ -380,6 +441,43 @@ const TABS_KEY = 'cube.angular.tabs';
         gap: 8px;
         margin-bottom: 12px;
       }
+      .tab-context-menu {
+        position: fixed;
+        z-index: 1100;
+        min-width: 168px;
+        padding: 4px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--bg-elevated);
+        box-shadow: var(--shadow-pop);
+      }
+      .tab-context-item {
+        display: block;
+        width: 100%;
+        padding: 7px 12px;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--text-1);
+        font: inherit;
+        text-align: start;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .tab-context-item:hover:not(:disabled),
+      .tab-context-item:focus-visible {
+        background: var(--bg-fill);
+        outline: none;
+      }
+      .tab-context-item:disabled {
+        color: var(--text-4);
+        cursor: not-allowed;
+      }
+      .tab-context-separator {
+        height: 1px;
+        margin: 4px 0;
+        background: var(--border);
+      }
       @media (max-width: 767px) {
         .layout-content {
           padding: 8px;
@@ -394,6 +492,7 @@ const TABS_KEY = 'cube.angular.tabs';
 })
 export class LayoutComponent implements OnInit, OnDestroy {
   @ViewChild('menuSearch') menuSearch?: MenuSearchComponent;
+  @ViewChild('tabContextMenu') tabContextMenu?: ElementRef<HTMLElement>;
 
   isNarrow = false;
   mobileOpen = false;
@@ -405,6 +504,12 @@ export class LayoutComponent implements OnInit, OnDestroy {
   openIds = new Set<number>();
   savedLanguage = '';
   bootError = '';
+  tabMenuVisible = false;
+  tabMenuTargetId = '';
+  tabMenuLeft = 0;
+  tabMenuTop = 0;
+  private tabMenuAnchorX = 0;
+  private tabMenuAnchorY = 0;
   private lastHttpToast = 0;
   private lastHttpStatus = 0;
 
@@ -412,6 +517,14 @@ export class LayoutComponent implements OnInit, OnDestroy {
   private routeSub?: Subscription;
   private unauthorizedHandler = () => this.redirectToLogin();
   private httpErrorHandler = (event: Event) => this.onHttpError(event);
+  private tabMenuMouseDownHandler = (event: MouseEvent) => {
+    if (!this.tabMenuVisible) return;
+    const target = event.target as Element | null;
+    if (!target?.closest?.('.tab-context-menu')) this.closeTabMenu();
+  };
+  private tabMenuDismissHandler = () => {
+    if (this.tabMenuVisible) this.closeTabMenu();
+  };
 
   constructor(
     public appService: AppService,
@@ -431,6 +544,16 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   get avatarText(): string {
     return (this.userService.displayName() || 'U').charAt(0).toUpperCase();
+  }
+
+  /** 当前页签右键菜单的可用动作 */
+  get tabMenuState(): TabMenuState {
+    return getTabMenuState(this.tabs, this.tabMenuTargetId);
+  }
+
+  /** 当前页签右键菜单目标 */
+  get tabMenuTarget(): TabItem | undefined {
+    return this.tabs.find((item) => item.id === this.tabMenuTargetId);
   }
 
   get menuSearchEnabled(): boolean {
@@ -507,6 +630,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
     this.syncResponsive();
     window.addEventListener('cube:unauthorized', this.unauthorizedHandler);
     window.addEventListener('cube:http-error', this.httpErrorHandler);
+    document.addEventListener('mousedown', this.tabMenuMouseDownHandler, true);
+    window.addEventListener('scroll', this.tabMenuDismissHandler, true);
+    window.addEventListener('resize', this.tabMenuDismissHandler);
+    window.addEventListener('blur', this.tabMenuDismissHandler);
   }
 
   /** 初始化用户与菜单；只有 401 才跳登录，网络/5xx 显示可重试提示而不是无限跳转 */
@@ -532,6 +659,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
     this.routeSub?.unsubscribe();
     window.removeEventListener('cube:unauthorized', this.unauthorizedHandler);
     window.removeEventListener('cube:http-error', this.httpErrorHandler);
+    document.removeEventListener('mousedown', this.tabMenuMouseDownHandler, true);
+    window.removeEventListener('scroll', this.tabMenuDismissHandler, true);
+    window.removeEventListener('resize', this.tabMenuDismissHandler);
+    window.removeEventListener('blur', this.tabMenuDismissHandler);
   }
 
   /** 403/429/网络错误统一提示（401 由 unauthorized 事件跳登录） */
@@ -585,6 +716,11 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   @HostListener('document:keydown', ['$event'])
   handleGlobalKeydown(event: KeyboardEvent) {
+    if (this.tabMenuVisible && event.key === 'Escape') {
+      event.preventDefault();
+      this.closeTabMenu();
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
       this.openSearch();
@@ -662,6 +798,91 @@ export class LayoutComponent implements OnInit, OnDestroy {
   activateTab(tab: TabItem) {
     if (tab.id === this.activeTabId) return;
     void this.router.navigateByUrl(tab.fullPath);
+  }
+
+  /** 右键页签打开菜单，动作作用于被右键的页签 */
+  openTabMenu(event: MouseEvent, tab: TabItem) {
+    event.preventDefault();
+    event.stopPropagation();
+    this.openTabMenuAt(event.clientX, event.clientY, tab);
+  }
+
+  /** 键盘（Shift+F10 / 菜单键）或鼠标打开页签菜单 */
+  private openTabMenuAt(x: number, y: number, tab: TabItem) {
+    this.tabMenuTargetId = tab.id;
+    this.tabMenuAnchorX = x;
+    this.tabMenuAnchorY = y;
+    this.tabMenuVisible = true;
+    this.tabMenuLeft = x;
+    this.tabMenuTop = y;
+    setTimeout(() => this.placeTabMenu(), 0);
+  }
+
+  /** 页签上的键盘操作：菜单键打开菜单，回车/空格激活 */
+  onTabKeydown(event: KeyboardEvent, tab: TabItem) {
+    if (event.target !== event.currentTarget) return;
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      event.preventDefault();
+      event.stopPropagation();
+      const rect = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+      this.openTabMenuAt(rect ? rect.left + 4 : 0, rect ? rect.bottom : 0, tab);
+      return;
+    }
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      this.activateTab(tab);
+    }
+  }
+
+  /** 将已渲染菜单收拢到视口内 */
+  private placeTabMenu() {
+    if (!this.tabMenuVisible) return;
+    const el = this.tabContextMenu?.nativeElement;
+    const point = clampTabMenuPosition(
+      this.tabMenuAnchorX,
+      this.tabMenuAnchorY,
+      el?.offsetWidth || 168,
+      el?.offsetHeight || 168,
+      window.innerWidth,
+      window.innerHeight,
+    );
+    this.tabMenuLeft = point.left;
+    this.tabMenuTop = point.top;
+  }
+
+  /** 关闭页签右键菜单 */
+  closeTabMenu() {
+    this.tabMenuVisible = false;
+    this.tabMenuTargetId = '';
+  }
+
+  /** 执行目标页签的右键菜单动作 */
+  runTabMenu(action: TabMenuAction) {
+    const target = this.tabMenuTarget;
+    this.closeTabMenu();
+    if (!target) return;
+
+    if (action === 'refresh') {
+      if (target.id === this.activeTabId) {
+        this.reloadTab();
+      } else {
+        void this.router.navigateByUrl(target.fullPath).then(() => this.reloadTab());
+      }
+      return;
+    }
+    if (action === 'close') {
+      this.closeTabAndNavigate(target.id);
+      return;
+    }
+    if (action === 'closeOthers') {
+      const wasActive = target.id === this.activeTabId;
+      this.tabs = closeOtherTabs(this.tabs, target.id);
+      this.activeTabId = target.id;
+      this.saveTabs();
+      if (!wasActive) void this.router.navigateByUrl(target.fullPath);
+      return;
+    }
+    this.closeAll();
   }
 
   closeTabAndNavigate(id: string) {
