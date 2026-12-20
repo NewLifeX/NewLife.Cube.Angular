@@ -613,11 +613,18 @@ export class LayoutComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
-    // 单点登录可能回跳到任意页面（含片段令牌），统一转到登录页消费回跳参数
-    if (typeof window !== 'undefined' && /[#?&](token|access_token|oauth_token)=/i.test(window.location.href)) {
+    // 单点登录可能回跳到任意页面（令牌在片段中），统一转到登录页消费回跳参数；
+    // 实体页查询串里的 token 是列表分享凭据，不能被当成登录回跳。
+    if (typeof window !== 'undefined') {
       const hash = window.location.hash || '';
-      void this.router.navigateByUrl('/login' + (window.location.search || '') + hash);
-      return;
+      const search = window.location.search || '';
+      const hashToken = /(?:^|[#&])(token|access_token|oauth_token)=/i.test(hash);
+      const queryOAuth = /[?&](access_token|oauth_token)=/i.test(search);
+      const rootQueryToken = /[?&]token=/i.test(search) && /^\/(login|home)?\/?$/.test(window.location.pathname);
+      if (hashToken || queryOAuth || rootQueryToken) {
+        void this.router.navigateByUrl('/login' + search + hash);
+        return;
+      }
     }
     this.savedLanguage = this.readSavedLanguage();
     this.tabs = this.loadTabs();

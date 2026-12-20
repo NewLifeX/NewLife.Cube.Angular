@@ -100,7 +100,7 @@ import {
 import { logColumnRole, logConclusion, type LogColumnRole } from '../../utils/log-view';
 import { canManageMembers, queryDefaults, tenantMembersLink } from '../../utils/tenant';
 import { resolvePageMenu, type PageMenuInfo } from '../../utils/menu-search';
-import { formatFieldValue, rowKeyOf } from '../../utils/format';
+import { formatDateTime, formatFieldValue, rowKeyOf } from '../../utils/format';
 import { mergeAiFillValues } from '../../utils/ai';
 import { resolveError } from '../../utils/http';
 import { withPagination } from '../../utils/pagination';
@@ -111,6 +111,7 @@ import { renderMarkdown } from '../../utils/markdown';
 import { sanitizeHtml } from '../../utils/sanitize';
 import { formatJsonText, isValidJsonText } from '../../utils/json';
 import { TranslatePipe } from '../../utils/translate.pipe';
+import { readSharePayload, readShareQuery, readShareToken, type ListShareResult } from '../../utils/list-share';
 
 /** 开发模式操作 */
 const DEVELOP_ACTIONS = [
@@ -263,7 +264,11 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
         }
       }
 
-      @if (searchFields.length && !configMode) {
+      @if (isShared) {
+        <nz-alert nzType="info" [nzMessage]="'list.sharedReadOnly' | t" nzShowIcon style="margin-bottom: 16px" data-testid="share-readonly-banner"></nz-alert>
+      }
+
+      @if (searchFields.length && !configMode && !isShared) {
         <nz-card style="margin-bottom: 16px;">
           <form nz-form nzLayout="inline" (ngSubmit)="handleSearch()">
             @for (field of visibleSearchFields; track field.name) {
@@ -418,6 +423,11 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
               </button>
               <nz-dropdown-menu #advancedMenu="nzDropdownMenu">
                 <ul nz-menu data-testid="list-advanced-menu">
+                  @if (canShare) {
+                    <li nz-menu-item data-action="share" (click)="openShare()">
+                      <span nz-icon nzType="link"></span>{{ 'list.share' | t }}</li>
+                    <li nz-menu-divider></li>
+                  }
                   @if (canExport) {
                     @for (opt of exportOptions; track opt.key) {
                       <li nz-menu-item (click)="handleExport(opt.key)">{{ opt.label }}</li>
@@ -514,7 +524,9 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                   {{ field.header || field.displayName || field.name }}
                 </th>
               }
-              <th nzWidth="180px" [nzRight]="true">{{ 'common.operation' | t }}</th>
+              @if (!isShared) {
+                <th nzWidth="180px" [nzRight]="true">{{ 'common.operation' | t }}</th>
+              }
             </tr>
           </thead>
           <tbody>
@@ -558,6 +570,7 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                     }
                   </td>
                 }
+                @if (!isShared) {
                 <td [nzRight]="true">
                   @if (typePath === '/Admin/User') {
                     <a nz-button nzType="link" nzSize="small" [routerLink]="['/Admin/User/Detail']" [queryParams]="{ Id: rowId(row) }" data-testid="user-detail-link">{{ 'userDetail.title' | t }}</a>
@@ -583,6 +596,7 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                     }
                   }
                 </td>
+                }
               </tr>
             }
             @if (showFooter && statData) {
@@ -599,7 +613,9 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                     }
                   </td>
                 }
-                <td></td>
+                @if (!isShared) {
+                  <td></td>
+                }
               </tr>
             }
           </tbody>
@@ -703,6 +719,29 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
       <ng-container *nzModalContent>
         <p>{{ deleteAllMessage }}</p>
         <p class="muted">{{ 'list.condition' | t }}{{ deleteAllConditionText }}</p>
+      </ng-container>
+    </nz-modal>
+
+    <!-- 当前列表分享 -->
+    <nz-modal [(nzVisible)]="shareVisible" [nzTitle]="'list.share' | t" [nzFooter]="null" (nzOnCancel)="closeShare()" [nzWidth]="600">
+      <ng-container *nzModalContent>
+        <nz-spin [nzSpinning]="shareLoading">
+          @if (shareError) {
+            <nz-alert nzType="error" [nzMessage]="shareError" nzShowIcon></nz-alert>
+          }
+          @if (shareResult) {
+            <div style="display: flex; flex-direction: column; gap: 12px">
+              <p class="muted" style="margin: 0">{{ 'list.shareTip' | t }}</p>
+              <input nz-input readonly [value]="shareResult.url" data-testid="share-url" />
+              <p class="muted" style="margin: 0">{{ 'list.shareExpire' | t: shareExpireText }}</p>
+              <div style="display: flex; gap: 8px; justify-content: flex-end">
+                <button nz-button nzType="primary" (click)="copyShare()">{{ 'list.shareCopy' | t }}</button>
+                <button nz-button nzDanger [nzLoading]="shareRevoking" (click)="revokeShare()">{{ 'list.shareRevoke' | t }}</button>
+                <button nz-button (click)="closeShare()">{{ 'common.close' | t }}</button>
+              </div>
+            </div>
+          }
+        </nz-spin>
       </ng-container>
     </nz-modal>
 
@@ -1066,6 +1105,15 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   deleteAllMessage = '';
   deleteAllConditionText = '';
 
+  /** 列表分享：凭据只保存在内存并从 X-Share 头发送，不进入后续请求地址 */
+  shareToken = '';
+  shareQuery: Record<string, unknown> = {};
+  shareVisible = false;
+  shareLoading = false;
+  shareRevoking = false;
+  shareError = '';
+  shareResult: ListShareResult | null = null;
+
   importResult: ImportResult | null = null;
   importResultVisible = false;
   importAccept = IMPORT_ACCEPT.join(',');
@@ -1082,6 +1130,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   canExport = false;
   canImport = false;
   canDevelop = false;
+  canShare = false;
 
   get selectable(): boolean {
     return this.setting.enableSelect !== false && !this.setting.isReadOnly;
@@ -1091,9 +1140,19 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     return this.setting.enableToolbar !== false;
   }
 
+  /** 当前页面是否来自分享链接（只读、锁定分享者的查询条件） */
+  get isShared(): boolean {
+    return this.shareToken.length > 0;
+  }
+
+  /** 分享链接过期时间展示 */
+  get shareExpireText(): string {
+    return formatDateTime(this.shareResult?.expire);
+  }
+
   /** 高级菜单：导入导出与危险操作的唯一入口，存在任一可用动作时显示 */
   get showAdvanced(): boolean {
-    return this.showToolbar && (this.canExport || this.canImport || this.canDelete || this.canDevelop);
+    return this.showToolbar && (this.canShare || this.canExport || this.canImport || this.canDelete || this.canDevelop);
   }
 
   /** 删除全部必须先有查询条件，菜单项据此禁用 */
@@ -1171,10 +1230,11 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
 
   get tableScrollX(): string {
     const width = this.displayFields.reduce((sum, field) => sum + (resolveColumnWidth(field) ?? 140), 0);
-    return `${width + (this.selectable ? 60 : 0) + 200}px`;
+    return `${width + (this.selectable ? 60 : 0) + (this.isShared ? 0 : 200)}px`;
   }
 
   private routeSub?: Subscription;
+  private querySub?: Subscription;
   private queryAppliedFor = '';
   /** 新增表单的查询参数预填（如租户关系页 tenantId） */
   private addQueryDefaults: Record<string, unknown> = {};
@@ -1209,12 +1269,14 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   }
 
   ngOnInit() {
+    this.syncShareState();
     this.routeSub = this.route.url.subscribe((segments) => {
       this.dirty = false;
       // 路由或查询参数变化时丢弃上一页的预填值，避免 tenantId 串到其它实体页
       this.queryAppliedFor = '';
       this.addQueryDefaults = {};
       this.typePath = '/' + segments.map((s) => s.path).join('/');
+      this.syncShareState();
       this.degrade = null;
       this.pageIndex = 1;
       this.searchForm = {};
@@ -1230,6 +1292,18 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
         .then(() => this.loadData())
         .catch((error) => void this.handleLoadError(error));
       void this.loadChartData();
+    });
+    // 同一实体页在普通列表与分享链接之间切换时，路径不变但 token 变了
+    this.querySub = this.route.queryParamMap.subscribe(() => {
+      const previous = this.shareToken;
+      this.syncShareState();
+      if (this.shareToken === previous) return;
+      this.pageIndex = 1;
+      this.searchForm = {};
+      this.queryAppliedFor = '';
+      this.loadFields()
+        .then(() => this.loadData())
+        .catch((error) => void this.handleLoadError(error));
     });
     window.addEventListener('resize', this.resizeHandler);
     window.addEventListener('cube:language-changed', this.languageHandler);
@@ -1249,12 +1323,27 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
 
   ngOnDestroy() {
     this.routeSub?.unsubscribe();
+    this.querySub?.unsubscribe();
     window.removeEventListener('resize', this.resizeHandler);
     window.removeEventListener('cube:language-changed', this.languageHandler);
     this.unregisterFill?.();
     this.disposeCharts();
     this.ai.resetPageContext();
     this.dirty = false;
+  }
+
+  /** 从当前路由同步分享凭据与锁定查询条件 */
+  private syncShareState() {
+    const query = this.route.snapshot.queryParams as Record<string, unknown>;
+    const token = readShareToken(query?.['token']);
+    const changed = token !== this.shareToken;
+    this.shareToken = token;
+    this.shareQuery = readShareQuery(query);
+    if (changed) {
+      this.shareVisible = false;
+      this.shareResult = null;
+      this.shareError = '';
+    }
   }
 
   ngAfterViewChecked() {
@@ -1313,6 +1402,11 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
 
   // ── 权限 ──
   private updatePermissions() {
+    if (this.isShared) {
+      this.canAdd = this.canEdit = this.canDelete = false;
+      this.canExport = this.canImport = this.canDevelop = this.canShare = false;
+      return;
+    }
     const perms = this.userService.getMenuPermission(this.typePath);
     const readOnly = this.setting.isReadOnly === true;
     this.canAdd = !readOnly && String(Auth.ADD) in perms && this.setting.enableAdd !== false;
@@ -1323,6 +1417,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     this.canExport = this.actionAllowed(perms, Auth.EXPORT, 1);
     this.canImport = this.actionAllowed(perms, Auth.IMPORT, 1);
     this.canDevelop = this.setting.develop === true && this.setting.isSystem === true && !readOnly;
+    this.canShare = true;
   }
 
   /**
@@ -1342,8 +1437,18 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     if (!this.userService.menus().length) {
       await this.userService.fetchMenus().catch(() => undefined);
     }
-    const res = await this.api.page.getPage(this.typePath);
-    const meta = res.data as unknown;
+    let meta: unknown;
+    if (this.shareToken) {
+      // 分享页元数据匿名可访问；凭据只走 X-Share 请求头
+      const res = await this.api.api.client.get<{ data?: unknown }>(
+        `/api${this.typePath}/shared/meta`,
+        { headers: { 'X-Share': this.shareToken } },
+      );
+      meta = res.data?.data;
+    } else {
+      const res = await this.api.page.getPage(this.typePath);
+      meta = res.data as unknown;
+    }
 
     if (!meta || typeof meta === 'string') {
       this.degrade = { path: this.typePath, reason: this.t('list.degradeApi') };
@@ -1364,6 +1469,7 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
 
     const preset: PagePreset | null = getPagePreset(this.typePath);
     this.setting = { ...(data.setting ?? {}), ...(preset?.setting ?? {}) } as PageSetting;
+    if (this.isShared) this.setting = { ...this.setting, isReadOnly: true };
     this.entity = data.entity ?? {};
     this.allListFields = applyFieldPreset(data.list ?? [], preset?.list);
     this.searchFields = this.applySearchPreset(data.search ?? [], preset);
@@ -1484,11 +1590,27 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
     this.loading = true;
     this.loadError = '';
     try {
-      const params = withPagination(this.searchParams(), this.pageIndex, this.pageSize);
-      const res = await this.api.page.getList(this.typePath, params);
-      this.tableData = res.data || [];
-      this.statData = (res as unknown as { stat?: Record<string, any> }).stat ?? null;
-      if (res.page) this.total = res.page.totalCount || 0;
+      const query = this.isShared ? this.shareQuery : this.searchParams();
+      const params = withPagination(query, this.pageIndex, this.pageSize);
+      if (this.isShared) {
+        const res = await this.api.api.client.get<{
+          data?: Record<string, any>[];
+          page?: { totalCount?: number };
+          stat?: Record<string, any> | null;
+        }>(`/api${this.typePath}/shared`, {
+          headers: { 'X-Share': this.shareToken },
+          params,
+        });
+        const body = res.data ?? {};
+        this.tableData = body.data || [];
+        this.statData = body.stat ?? null;
+        this.total = body.page?.totalCount || 0;
+      } else {
+        const res = await this.api.page.getList(this.typePath, params);
+        this.tableData = res.data || [];
+        this.statData = (res as unknown as { stat?: Record<string, any> }).stat ?? null;
+        if (res.page) this.total = res.page.totalCount || 0;
+      }
       this.buildDisplayData();
       this.checkedIds.clear();
       this.allChecked = false;
@@ -2267,6 +2389,78 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   }
 
   // ── 导入导出 ──
+  /** 生成当前列表的限时分享链接 */
+  async openShare() {
+    if (this.isShared || this.shareLoading) return;
+    this.shareVisible = true;
+    this.shareLoading = true;
+    this.shareError = '';
+    this.shareResult = null;
+    try {
+      const res = await this.api.api.client.get<unknown>(`/api${this.typePath}/share`, {
+        params: this.searchParams(),
+      });
+      const body = res.data as { data?: unknown };
+      const result = readSharePayload(body, typeof window !== 'undefined' ? window.location.origin : '');
+      if (!result) throw new Error(this.t('list.shareFailed'));
+      this.shareResult = result;
+    } catch (error) {
+      this.shareError = resolveError(error).message || this.t('list.shareFailed');
+    } finally {
+      this.shareLoading = false;
+    }
+  }
+
+  closeShare() {
+    this.shareVisible = false;
+    this.shareError = '';
+  }
+
+  /** 复制分享链接到剪贴板 */
+  async copyShare() {
+    const url = this.shareResult?.url;
+    if (!url) return;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+    } catch {
+      /* 无剪贴板权限时退回 execCommand */
+    }
+    if (!copied && typeof document !== 'undefined') {
+      const input = document.createElement('textarea');
+      input.value = url;
+      input.style.position = 'fixed';
+      input.style.opacity = '0';
+      document.body.appendChild(input);
+      input.select();
+      try {
+        copied = document.execCommand('copy');
+      } finally {
+        input.remove();
+      }
+    }
+    if (copied) this.message.success(this.t('list.shareCopied'));
+    else this.message.error(this.t('list.shareCopyFailed'));
+  }
+
+  /** 撤销当前用户生成分享凭据 */
+  async revokeShare() {
+    const token = this.shareResult?.token;
+    if (!token || this.shareRevoking) return;
+    this.shareRevoking = true;
+    try {
+      await this.api.api.client.post(`/api${this.typePath}/share/revoke`, { token });
+      this.shareVisible = false;
+      this.shareResult = null;
+      this.message.success(this.t('list.shareRevoked'));
+    } catch (error) {
+      this.shareError = resolveError(error).message || this.t('list.shareFailed');
+    } finally {
+      this.shareRevoking = false;
+    }
+  }
+
   /** 从高级菜单打开文件选择框（模板引用在嵌入视图外，用 ViewChild 访问） */
   openImportPicker() {
     this.importInput?.nativeElement.click();
@@ -2369,6 +2563,13 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   }
 
   async loadChartData() {
+    if (this.isShared) {
+      this.chartList = [];
+      this.chartAvailable = false;
+      this.chartsInitialized = false;
+      if (this.viewMode === 'chart') this.viewMode = 'table';
+      return;
+    }
     try {
       const res = await this.api.page.getChartData(this.typePath);
       // 探测：无数据不显示图表按钮，避免每个列表多一个空入口
