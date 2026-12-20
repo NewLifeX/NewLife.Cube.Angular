@@ -4,6 +4,7 @@ import { NzIconModule } from 'ng-zorro-antd/icon';
 import { NzMenuModule } from 'ng-zorro-antd/menu';
 import type { MenuItem } from '@newlifex/cube';
 import { menuIconName, shouldOpenInNewWindow } from '../utils/menu-icon';
+import { normalizeLegacyMenuUrl } from '../utils/menu-url';
 
 /**
  * 递归菜单项。
@@ -35,13 +36,13 @@ import { menuIconName, shouldOpenInNewWindow } from '../utils/menu-icon';
         </li>
       } @else if (opensInNewWindow(item)) {
         <li nz-menu-item>
-          <a [href]="item.url" target="_blank" rel="noopener noreferrer">
+          <a [href]="routeUrl(item)" target="_blank" rel="noopener noreferrer">
             <span nz-icon [nzType]="menuIcon(item.icon, item.name)"></span>
             <span>{{ item.displayName || item.name }}</span>
           </a>
         </li>
       } @else {
-        <li nz-menu-item [routerLink]="item.url" [nzMatchRouter]="true" (click)="itemClick.emit()">
+        <li nz-menu-item [routerLink]="routeUrl(item)" [nzMatchRouter]="true" (click)="itemClick.emit()">
           <span nz-icon [nzType]="menuIcon(item.icon, item.name)"></span>
           <span>{{ item.displayName || item.name }}</span>
         </li>
@@ -65,5 +66,10 @@ export class MenuItemsComponent {
 
   opensInNewWindow(item: MenuItem): boolean {
     return shouldOpenInNewWindow(item);
+  }
+
+  /** 历史根路径前缀的菜单地址统一成 Angular 路由可用的路径 */
+  routeUrl(item: MenuItem): string {
+    return normalizeLegacyMenuUrl(item.url);
   }
 }

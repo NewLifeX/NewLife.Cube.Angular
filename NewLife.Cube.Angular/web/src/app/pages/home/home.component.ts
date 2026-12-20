@@ -1,6 +1,5 @@
 import { AfterViewChecked, Component, ElementRef, OnDestroy, OnInit, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { NzCardModule } from 'ng-zorro-antd/card';
 import { NzStatisticModule } from 'ng-zorro-antd/statistic';
@@ -31,12 +30,10 @@ import {
 } from '@newlifex/cube';
 import { ApiService } from '../../services/api.service';
 import { AiService } from '../../services/ai.service';
-import { UserService } from '../../services/user.service';
 import { I18nService } from '../../services/i18n.service';
-import { renderMarkdown } from '../../utils/markdown';
-import { sanitizeHtml } from '../../utils/sanitize';
 import * as echarts from 'echarts';
 import { TranslatePipe } from '../../utils/translate.pipe';
+import { normalizeLegacyMenuUrl } from '../../utils/menu-url';
 
 /** 个人信息卡行标签，顺序与共享视图模型一致 */
 const PROFILE_LABEL_KEYS = ['profile.loginCount', 'home.profileLastLogin', 'home.profileLoginIp', 'profile.registerTime'];
@@ -71,11 +68,6 @@ const PROFILE_LABEL_KEYS = ['profile.loginCount', 'home.profileLastLogin', 'home
             <p class="banner-sub">{{ today }}@if (view?.roleText) { · {{ view!.roleText }} }</p>
           </div>
           <div class="layout-actions">
-            @if (canDiagnose) {
-              <button nz-button type="button" [nzLoading]="diagnoseLoading" (click)="toggleDiagnose()">
-                <span nz-icon nzType="robot"></span>{{ diagnoseVisible ? ('home.collapseDiagnose' | t) : ('home.aiDiagnose' | t) }}
-              </button>
-            }
             @if (!layoutEditing) {
               <button nz-button (click)="startLayoutEdit()">{{ 'home.editLayout' | t }}</button>
             } @else {
@@ -86,30 +78,6 @@ const PROFILE_LABEL_KEYS = ['profile.loginCount', 'home.profileLastLogin', 'home
             <button nz-button [nzLoading]="loading" (click)="reload()">{{ 'register.captchaRefresh' | t }}</button>
           </div>
         </div>
-
-        @if (diagnoseVisible) {
-          <nz-card [nzTitle]="'ai.diagnose' | t" nzSize="small" class="section-gap">
-            <div nz-card-extra>
-              <span class="muted">{{ diagnoseModel || 'AI' }}</span>
-              @if (diagnoseLoading) {
-                <button nz-button nzSize="small" nzDanger type="button" (click)="stopDiagnose()">{{ 'ai.diagnoseStop' | t }}</button>
-              }
-            </div>
-            @if (diagnoseError) {
-              <nz-alert nzType="warning" [nzMessage]="diagnoseError" nzShowIcon></nz-alert>
-            }
-            @if (diagnoseHtml) {
-              <div class="ai-md diagnose-body" [innerHTML]="diagnoseHtml"></div>
-            } @else if (diagnoseLoading) {
-              <p class="muted">{{ 'home.diagnoseCollecting' | t }}</p>
-            } @else {
-              <p class="muted">{{ 'home.diagnoseHint' | t }}</p>
-            }
-            <div style="margin-top: 12px">
-              <button nz-button nzType="primary" type="button" [nzLoading]="diagnoseLoading" (click)="runDiagnose()">{{ 'home.startDiagnose' | t }}</button>
-            </div>
-          </nz-card>
-        }
 
         @if (error) {
           <nz-alert nzType="warning" [nzMessage]="error" nzShowIcon style="margin-bottom: 16px"></nz-alert>
@@ -351,13 +319,6 @@ const PROFILE_LABEL_KEYS = ['profile.loginCount', 'home.profileLastLogin', 'home
         font-size: var(--fs-caption);
         background: repeating-linear-gradient(0deg, transparent, transparent 27px, var(--split) 28px);
       }
-      .diagnose-body {
-        max-height: 420px;
-        overflow-y: auto;
-        padding: var(--sp-2);
-        background: var(--bg-fill-2);
-        border-radius: var(--radius);
-      }
       .monitor-legend {
         display: flex;
         gap: 16px;
@@ -459,12 +420,6 @@ export class HomeComponent implements OnInit, OnDestroy, AfterViewChecked {
   get profileLabels(): string[] {
     return PROFILE_LABEL_KEYS.map((key) => this.i18n.t(key));
   }
-  diagnoseVisible = false;
-  diagnoseLoading = false;
-  diagnoseError = '';
-  diagnoseModel = '';
-  diagnoseText = '';
-  diagnoseHtml: SafeHtml | null = null;
   private monitorInstance: echarts.ECharts | null = null;
   private monitorResize = () => this.monitorInstance?.resize();
   today = new Date().toLocaleDateString('zh-CN', {
@@ -493,8 +448,6 @@ export class HomeComponent implements OnInit, OnDestroy, AfterViewChecked {
     private apiService: ApiService,
     private router: Router,
     private ai: AiService,
-    private userService: UserService,
-    private sanitizer: DomSanitizer,
     private i18n: I18nService,
   ) {
     this.loader = createWorkbenchLoader(this.apiService.api);
@@ -502,19 +455,14 @@ export class HomeComponent implements OnInit, OnDestroy, AfterViewChecked {
     this.greeting = this.resolveGreeting();
   }
 
-  get canDiagnose(): boolean {
-    return this.userService.user()?.isSystemAdmin === true;
-  }
-
   ngOnInit(): void {
-    this.ai.setPageContext({ page: 'list', mode: 'add', id: 0, query: {} });
+    this.ai.resetPageContext();
     void this.load();
     window.addEventListener('resize', this.monitorResize);
   }
 
   ngOnDestroy(): void {
     this.stopPolling();
-    this.ai.abortDiagnose();
     this.monitorInstance?.dispose();
     this.monitorInstance = null;
     window.removeEventListener('resize', this.monitorResize);
@@ -628,7 +576,8 @@ export class HomeComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   navigate(url: string): void {
-    if (url) void this.router.navigateByUrl(url);
+    const target = normalizeLegacyMenuUrl(url);
+    if (target) void this.router.navigateByUrl(target);
   }
 
   /** 快捷入口图标：按目标路径猜语义图标，未知路径回退外链图标 */
@@ -722,52 +671,6 @@ export class HomeComponent implements OnInit, OnDestroy, AfterViewChecked {
     };
   }
 
-  toggleDiagnose() {
-    if (this.diagnoseVisible) {
-      this.diagnoseVisible = false;
-      this.ai.abortDiagnose();
-      this.diagnoseLoading = false;
-      return;
-    }
-    this.runDiagnose();
-  }
-
-  runDiagnose() {
-    this.diagnoseVisible = true;
-    this.diagnoseLoading = true;
-    this.diagnoseError = '';
-    this.diagnoseText = '';
-    this.diagnoseHtml = null;
-    this.diagnoseModel = '';
-    void this.ai.diagnose({
-      onMeta: (meta) => {
-        if (meta.model) this.diagnoseModel = meta.model;
-      },
-      onText: (chunk) => {
-        this.diagnoseText += chunk;
-        this.diagnoseHtml = this.toMarkdownHtml(this.diagnoseText);
-      },
-      onDone: () => {
-        this.diagnoseLoading = false;
-        this.diagnoseHtml = this.toMarkdownHtml(this.diagnoseText);
-      },
-      onError: (message) => {
-        this.diagnoseLoading = false;
-        this.diagnoseError = message;
-      },
-    });
-  }
-
-  stopDiagnose() {
-    this.ai.abortDiagnose();
-    this.diagnoseLoading = false;
-  }
-
-  private toMarkdownHtml(text: string): SafeHtml {
-    return this.sanitizer.bypassSecurityTrustHtml(sanitizeHtml(renderMarkdown(text)));
-  }
-
-
   private resolveGreeting(): string {
     const hour = new Date().getHours();
     if (hour < 6) return this.i18n.t('home.greetingNight');
@@ -777,4 +680,3 @@ export class HomeComponent implements OnInit, OnDestroy, AfterViewChecked {
     return this.i18n.t('home.greetingEvening');
   }
 }
-

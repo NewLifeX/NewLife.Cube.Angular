@@ -7,6 +7,7 @@ import type { MenuItem } from '@newlifex/cube';
 import { flattenMenus, isSearchableMenu, searchMenus, type FlatMenuItem, type MenuSearchResult } from '../utils/menu-search';
 import { AppService } from '../services/app.service';
 import { TranslatePipe } from '../utils/translate.pipe';
+import { normalizeLegacyMenuUrl } from '../utils/menu-url';
 
 interface HighlightPart {
   text: string;
@@ -171,7 +172,8 @@ export class MenuSearchComponent {
 
   selectUrl(url: string) {
     if (!url) return;
-    this.selected.emit(url.startsWith('~') ? url.replace(/^~+/, '') : url);
+    const target = normalizeLegacyMenuUrl(url);
+    this.selected.emit(target.startsWith('~') ? target.replace(/^~+/, '') : target);
     this.close();
   }
 

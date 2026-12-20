@@ -6,6 +6,7 @@
  */
 
 import type { MenuItem } from '@newlifex/cube';
+import { normalizeLegacyMenuUrl as normalizeLegacyUrl } from './menu-url.ts';
 
 /** 菜单树节点：共享类型未声明 remark/searchable，/Cube/MenuTree 实际会下发 */
 export type MenuTreeItem = Omit<MenuItem, 'children'> & {
@@ -174,7 +175,7 @@ export interface PageMenuInfo {
 
 /** 归一化菜单/路由地址：去掉查询、片段和末尾斜杠，大小写不敏感 */
 function normalizeMenuUrl(value: string | null | undefined): string {
-  let text = (value ?? '').trim();
+  let text = normalizeLegacyUrl((value ?? '').trim());
   const hash = text.indexOf('#');
   if (hash >= 0) text = text.slice(0, hash);
   const query = text.indexOf('?');
