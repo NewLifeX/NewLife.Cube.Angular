@@ -4,6 +4,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzResultModule } from 'ng-zorro-antd/result';
 import { AppService } from '../../services/app.service';
+import { UserService } from '../../services/user.service';
+import { TranslatePipe } from '../../utils/translate.pipe';
 
 /**
  * 状态页（B-08 / J-03）。
@@ -14,18 +16,24 @@ import { AppService } from '../../services/app.service';
 @Component({
   selector: 'app-error-page',
   standalone: true,
-  imports: [RouterLink, NzButtonModule, NzResultModule],
+  imports: [RouterLink, NzButtonModule, NzResultModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="error-page">
       <nz-result [nzStatus]="resultStatus" [nzTitle]="title" [nzSubTitle]="message">
         <div nz-result-extra>
+          @if (tenantContext) {
+            <p class="tenant-tip" data-testid="error-tenant-tip">{{ 'tenant.current' | t }}: {{ tenantContext }}</p>
+          }
           @if (status === 429 && countdown > 0) {
             <span class="muted">{{ appService.t('error.retryAfter', countdown) }}</span>
           }
           <button nz-button nzType="primary" (click)="retry()">{{ appService.t('common.retry') }}</button>
           <a nz-button routerLink="/home">{{ appService.t('error.home') }}</a>
-          @if (status === 401 || status === 403) {
+          @if (canSwitchTenant) {
+            <a nz-button routerLink="/profile/tenants">{{ appService.t('tenant.myTenants') | t }}</a>
+          }
+          @if (status === 401 || (status === 403 && !userService.isLoggedIn())) {
             <button nz-button type="button" (click)="goLogin()">{{ appService.t('nav.login') }}</button>
           }
         </div>
@@ -45,6 +53,10 @@ import { AppService } from '../../services/app.service';
         font-size: var(--fs-caption);
         letter-spacing: 0.08em;
       }
+      .tenant-tip {
+        margin: 0 0 12px;
+        color: var(--text-2);
+      }
     `,
   ],
 })
@@ -59,6 +71,7 @@ export class ErrorPageComponent implements OnInit, OnDestroy {
 
   constructor(
     public appService: AppService,
+    public userService: UserService,
     private route: ActivatedRoute,
     private router: Router,
   ) {}
@@ -72,6 +85,19 @@ export class ErrorPageComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     if (this.timer) clearInterval(this.timer);
+  }
+
+  /** 当前租户说明：仅 403 且租户内无权限提示开启时显示 */
+  get tenantContext(): string {
+    if (this.status !== 403) return '';
+    const user = this.userService.user();
+    if (!user || Number(user.tenantId ?? 0) <= 0 || user.tenantDeniedTip === false) return '';
+    return user.tenantName || user.tenantCode || `#${user.tenantId}`;
+  }
+
+  /** 是否提供切换租户出口（不受提示开关影响） */
+  get canSwitchTenant(): boolean {
+    return this.status === 403 && this.userService.user()?.enableTenant === true;
   }
 
   private applyStatus() {

@@ -224,7 +224,8 @@ export class TenantMemberComponent implements OnInit {
   }
 
   canToggle(row: TenantMemberRow): boolean {
-    return canToggleMember(row, this.managerId) && this.guardOf(row) !== 'admin';
+    // 受保护管理员只禁止停用；被停用后必须仍可重新启用
+    return canToggleMember(row, this.managerId);
   }
 
   canRemove(row: TenantMemberRow): boolean {
