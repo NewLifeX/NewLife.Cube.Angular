@@ -24,6 +24,7 @@ import { formatDateTime } from '../../utils/format';
 import { IMAGE_ACCEPT, validateUpload } from '../../utils/sanitize';
 import { findCurrentTenant, tenantErrorMessage, tenantNameOf, type TenantMembership, type TenantMembershipResult } from '../../utils/tenant';
 import { TranslatePipe } from '../../utils/translate.pipe';
+import { fileNameFromDisposition, saveBlob } from '../../utils/download';
 
 @Component({
   selector: 'app-profile',
@@ -51,6 +52,9 @@ import { TranslatePipe } from '../../utils/translate.pipe';
         <div nz-card-extra class="profile-actions">
           <a nz-button routerLink="/home">{{ 'profile.backHome' | t }}</a>
           <a nz-button routerLink="/profile/security">{{ 'profile.security' | t }}</a>
+          <button nz-button [nzLoading]="exporting" (click)="exportPersonal()" data-testid="export-personal">
+            {{ 'profile.exportData' | t }}
+          </button>
           <button nz-button nzType="primary" [nzLoading]="saving" (click)="save()">{{ 'common.save' | t }}</button>
         </div>
 
@@ -270,6 +274,7 @@ export class ProfileComponent implements OnInit {
   loading = false;
   saving = false;
   uploading = false;
+  exporting = false;
   error = '';
   tenantSummary: TenantMembershipResult | null = null;
   tenantError = '';
@@ -452,6 +457,23 @@ export class ProfileComponent implements OnInit {
       this.error = error instanceof Error ? error.message : this.i18n.t('profile.saveFailed');
     } finally {
       this.saving = false;
+    }
+  }
+
+  /** 导出当前登录用户的个人数据（blob 下载，令牌不进 URL） */
+  async exportPersonal() {
+    this.exporting = true;
+    try {
+      const res = await this.api.api.client.get<Blob>('/api/Admin/User/ExportData', { responseType: 'blob' });
+      const blob = res.data;
+      if (!(blob instanceof Blob) || blob.size === 0) throw new Error('empty export');
+      const disposition = String(res.headers?.['content-disposition'] ?? '');
+      saveBlob(blob, fileNameFromDisposition(disposition) || 'personal-data.json');
+      this.message.success(this.i18n.t('profile.exportSuccess'));
+    } catch {
+      this.message.error(this.i18n.t('profile.exportFailed'));
+    } finally {
+      this.exporting = false;
     }
   }
 }
