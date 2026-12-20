@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpParams } from '@angular/common/http';
 import type { ApiResponse, DataField, PageMeta } from '@newlifex/cube';
 import { ApiService } from './api.service';
+import { withPagination } from '../utils/pagination';
 import type { PermissionTreeResponse } from '../utils/permission-tree';
 
 /** 权限树响应（含受限标记）：租户管理员只能授予自己拥有的权限位 */
@@ -102,7 +103,7 @@ export class AdminService {
 
   /** 角色列表（用于权限页标题与切换） */
   async roles(): Promise<Record<string, unknown>[]> {
-    const res = await this.api.page.getList('/Admin/Role', { pageIndex: 0, pageSize: 200 });
+    const res = await this.api.page.getList('/Admin/Role', withPagination({}, 1, 200));
     return (res.data ?? []) as Record<string, unknown>[];
   }
 
@@ -143,7 +144,7 @@ export class AdminService {
 
   /** 读取列表型配置的当前记录（短信/邮件配置默认只有一条） */
   async settingsEntity(path: string): Promise<Record<string, unknown>> {
-    const res = await this.api.page.getList(path, { pageIndex: 0, pageSize: 1 });
+    const res = await this.api.page.getList(path, withPagination({}, 1, 1));
     const list = (res.data ?? []) as Record<string, unknown>[];
     return list[0] ?? {};
   }
