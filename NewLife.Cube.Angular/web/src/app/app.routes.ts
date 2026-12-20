@@ -125,6 +125,11 @@ export const routes: Routes = [
         data: { title: '数据库管理' },
       },
       {
+        path: 'Admin/NotificationSend',
+        loadComponent: () => import('./pages/admin/notification-send.component').then(m => m.NotificationSendComponent),
+        data: { title: '通知发送' },
+      },
+      {
         path: 'error/:status',
         loadComponent: () => import('./pages/error/error.component').then(m => m.ErrorPageComponent),
         data: { title: '错误' },

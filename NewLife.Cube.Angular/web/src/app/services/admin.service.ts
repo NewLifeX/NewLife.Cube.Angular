@@ -59,6 +59,8 @@ export const SETTING_SECTIONS: SettingSection[] = [
   { key: 'core', path: '/Admin/Core', titleKey: 'admin.section.core', descriptionKey: 'admin.section.coreDesc', config: true, icon: 'setting' },
   { key: 'cube', path: '/Admin/Cube', titleKey: 'admin.section.cube', descriptionKey: 'admin.section.cubeDesc', config: true, icon: 'appstore' },
   { key: 'sys', path: '/Admin/Sys', titleKey: 'admin.section.sys', descriptionKey: 'admin.section.sysDesc', config: true, icon: 'database' },
+  { key: 'star', path: '/Admin/Star', titleKey: 'admin.section.star', descriptionKey: 'admin.section.starDesc', config: true, icon: 'star' },
+  { key: 'xcode', path: '/Admin/XCode', titleKey: 'admin.section.xcode', descriptionKey: 'admin.section.xcodeDesc', config: true, icon: 'code' },
   { key: 'sms', path: '/Admin/SmsConfig', titleKey: 'admin.section.sms', descriptionKey: 'admin.section.smsDesc', config: true, entityConfig: true, icon: 'mobile' },
   { key: 'mail', path: '/Admin/MailConfig', titleKey: 'admin.section.mail', descriptionKey: 'admin.section.mailDesc', config: true, entityConfig: true, icon: 'mail' },
   { key: 'parameter', path: '/Admin/Parameter', titleKey: 'admin.section.parameter', descriptionKey: 'admin.section.parameterDesc', config: false, icon: 'sliders' },
