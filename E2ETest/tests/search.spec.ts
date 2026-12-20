@@ -25,7 +25,7 @@ function formItem(page: Page, label: string) {
 function trackListRequests(page: Page): string[] {
   const urls: string[] = [];
   page.on('request', (request) => {
-    if (request.method() === 'GET' && request.url().includes(`${API_LIST}?`)) urls.push(request.url());
+    if (request.method() === 'GET' && new URL(request.url()).pathname === API_LIST) urls.push(request.url());
   });
   return urls;
 }
