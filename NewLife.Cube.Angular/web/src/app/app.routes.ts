@@ -130,6 +130,11 @@ export const routes: Routes = [
         data: { title: '通知发送' },
       },
       {
+        path: 'Admin/Lov',
+        loadComponent: () => import('./pages/admin/lov.component').then(m => m.LovAdminComponent),
+        data: { title: '值集管理' },
+      },
+      {
         path: 'error/:status',
         loadComponent: () => import('./pages/error/error.component').then(m => m.ErrorPageComponent),
         data: { title: '错误' },
