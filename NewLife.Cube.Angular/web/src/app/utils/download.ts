@@ -39,3 +39,19 @@ export function saveBlob(blob: Blob, filename: string): void {
   link.remove();
   URL.revokeObjectURL(url);
 }
+
+/**
+ * 从响应或响应体里取出 Blob。
+ *
+ * @param payload AxiosResponse 或 Blob
+ * @returns Blob；不是二进制响应时返回 null
+ */
+export function blobOf(payload: unknown): Blob | null {
+  if (typeof Blob === 'undefined') return null;
+  if (payload instanceof Blob) return payload;
+  if (payload && typeof payload === 'object') {
+    const data = (payload as { data?: unknown }).data;
+    if (data instanceof Blob) return data;
+  }
+  return null;
+}

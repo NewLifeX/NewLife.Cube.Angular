@@ -120,6 +120,11 @@ export const routes: Routes = [
         data: { title: '维护工具' },
       },
       {
+        path: 'Admin/Db',
+        loadComponent: () => import('./pages/admin/db-admin.component').then(m => m.DbAdminComponent),
+        data: { title: '数据库管理' },
+      },
+      {
         path: 'error/:status',
         loadComponent: () => import('./pages/error/error.component').then(m => m.ErrorPageComponent),
         data: { title: '错误' },

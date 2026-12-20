@@ -797,6 +797,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
       '/admin/files': this.appService.t('admin.files'),
       '/Admin/File': this.appService.t('admin.files'),
       '/admin/tools': this.appService.t('admin.tools'),
+      '/Admin/Db': this.appService.t('db.title'),
       '/admin/server': this.appService.t('server.title'),
       '/Admin/Index/Main': this.appService.t('server.title'),
     };
