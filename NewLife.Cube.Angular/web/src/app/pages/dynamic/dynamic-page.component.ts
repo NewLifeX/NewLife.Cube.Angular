@@ -112,6 +112,8 @@ import { sanitizeHtml } from '../../utils/sanitize';
 import { formatJsonText, isValidJsonText } from '../../utils/json';
 import { TranslatePipe } from '../../utils/translate.pipe';
 import { readSharePayload, readShareQuery, readShareToken, type ListShareResult } from '../../utils/list-share';
+import { buildPagePresetSnippet } from '../../utils/preset-snippet';
+import { blobOf, saveBlob } from '../../utils/download';
 
 /** 开发模式操作 */
 const DEVELOP_ACTIONS = [
@@ -454,6 +456,8 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                     @for (item of developActions; track item.act) {
                       <li nz-menu-item [class.danger-item]="item.danger" (click)="handleDevelop(item.act, item.label)">{{ item.label }}</li>
                     }
+                    <li nz-menu-item data-action="copy-preset" (click)="copyPagePreset()">
+                      <span nz-icon nzType="copy"></span>{{ 'list.copyPreset' | t }}</li>
                   }
                 </ul>
               </nz-dropdown-menu>
@@ -2420,28 +2424,38 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
   async copyShare() {
     const url = this.shareResult?.url;
     if (!url) return;
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(url);
-      copied = true;
-    } catch {
-      /* 无剪贴板权限时退回 execCommand */
-    }
-    if (!copied && typeof document !== 'undefined') {
-      const input = document.createElement('textarea');
-      input.value = url;
-      input.style.position = 'fixed';
-      input.style.opacity = '0';
-      document.body.appendChild(input);
-      input.select();
-      try {
-        copied = document.execCommand('copy');
-      } finally {
-        input.remove();
-      }
-    }
+    const copied = await this.copyText(url);
     if (copied) this.message.success(this.t('list.shareCopied'));
     else this.message.error(this.t('list.shareCopyFailed'));
+  }
+
+  /** 复制文本到剪贴板：无剪贴板权限时退回 execCommand */
+  private async copyText(text: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      /* 继续尝试兼容方式 */
+    }
+    if (typeof document === 'undefined') return false;
+    const input = document.createElement('textarea');
+    input.value = text;
+    input.style.position = 'fixed';
+    input.style.opacity = '0';
+    document.body.appendChild(input);
+    input.select();
+    try {
+      return document.execCommand('copy');
+    } finally {
+      input.remove();
+    }
+  }
+
+  /** 开发模式：复制当前页面的扩展骨架 */
+  async copyPagePreset() {
+    const copied = await this.copyText(buildPagePresetSnippet(this.typePath));
+    if (copied) this.message.success(this.t('list.presetCopied'));
+    else this.message.error(this.t('list.presetCopyFailed'));
   }
 
   /** 撤销当前用户生成分享凭据 */
@@ -2532,10 +2546,19 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
       ? this.t('list.actionClearConfirm')
        : this.t('list.actionConfirm', label));
     if (!confirmed) return;
+    if (act === 'BackupAndExport') {
+      void this.requestDevelopBlob(act).then((blob) => {
+        const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+        const entity = this.typePath.split('/').filter(Boolean).pop() || 'backup';
+        saveBlob(blob, `${entity}_${stamp}.gz`);
+        this.message.success(this.t('list.backupDownloaded'));
+      }).catch((error) => this.message.error(resolveError(error).message || this.t('common.failed')));
+      return;
+    }
     void this.requestDevelop(act).then((res) => {
       this.message.success((res.data as { message?: string })?.message || this.t('common.success'));
-      if (act !== 'Backup') void this.loadData();
-      }).catch((error) => this.message.error(resolveError(error).message || this.t('common.failed')));
+      if (act === 'Restore' || act === 'Clear') void this.loadData();
+    }).catch((error) => this.message.error(resolveError(error).message || this.t('common.failed')));
   }
 
   /**
@@ -2552,6 +2575,42 @@ export class DynamicPageComponent implements OnInit, OnDestroy, AfterViewChecked
       const message = resolveError(error).message || '';
       if (!/不存在|does not exist/i.test(message)) throw error;
       return await this.api.api.client.get(`${this.typePath}/Develop/Develop`, { params: { act } });
+    }
+  }
+
+  /**
+   * 下载开发备份流；兼容双段 Develop 路由与 JSON 错误响应。
+   *
+   * @param act Develop 动作
+   * @returns 备份文件 Blob
+   */
+  private async requestDevelopBlob(act: string): Promise<Blob> {
+    const fetchBlob = async (url: string): Promise<Blob> => {
+      const res = await this.api.api.client.get(url, { params: { act }, responseType: 'blob' });
+      const blob = blobOf(res);
+      if (!blob) throw new Error(this.t('common.failed'));
+      if (/json/i.test(blob.type)) {
+        const text = await blob.text();
+        let body: { code?: number; message?: string } | null = null;
+        try {
+          body = JSON.parse(text) as { code?: number; message?: string };
+        } catch {
+          /* 非 JSON，按二进制处理 */
+        }
+        if (body && typeof body.code === 'number' && body.code !== 0) {
+          throw Object.assign(new Error(body.message || this.t('common.failed')), {
+            response: { data: body, status: 200 },
+          });
+        }
+      }
+      return blob;
+    };
+    try {
+      return await fetchBlob(`${this.typePath}/Develop`);
+    } catch (error) {
+      const message = resolveError(error).message || '';
+      if (!/不存在|does not exist/i.test(message)) throw error;
+      return await fetchBlob(`${this.typePath}/Develop/Develop`);
     }
   }
 
