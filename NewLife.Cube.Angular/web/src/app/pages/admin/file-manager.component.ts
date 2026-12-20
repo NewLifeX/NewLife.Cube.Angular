@@ -19,8 +19,15 @@ import { AdminService, type FileItem } from '../../services/admin.service';
 import { I18nService } from '../../services/i18n.service';
 import { resolveError } from '../../utils/http';
 import { validateUpload } from '../../utils/sanitize';
-import { fileExtension } from '../../utils/sanitize';
 import { TranslatePipe } from '../../utils/translate.pipe';
+import {
+  canCompressFile as canCompressFileOf,
+  canDecompressFile as canDecompressFileOf,
+  countFileKinds,
+  fileKindIcon,
+  fileKindOf,
+  type FileKind,
+} from '../../utils/file-kind';
 
 /**
  * 文件管理（H-05）。
@@ -77,64 +84,103 @@ import { TranslatePipe } from '../../utils/translate.pipe';
       }
 
       <nz-card nzSize="small">
-        <div class="file-toolbar">
-          <nz-select [(ngModel)]="sort" (ngModelChange)="load()" style="width: 140px">
-            <nz-option nzValue="name" [nzLabel]="'file.sortName' | t"></nz-option>
-            <nz-option nzValue="size" [nzLabel]="'file.sortSize' | t"></nz-option>
-            <nz-option nzValue="lastwrite" [nzLabel]="'file.sortTime' | t"></nz-option>
-          </nz-select>
-          <span class="muted">{{ 'file.count' | t: items.length }}</span>
-        </div>
+        <div class="file-layout">
+          <aside class="file-tree">
+            <div class="file-tree-title">{{ 'file.directory' | t }}</div>
+            <button type="button" class="file-tree-item" [class.is-active]="!path" (click)="navigateTo('')">
+              <span nz-icon nzType="home"></span><span>/</span>
+            </button>
+            @for (dir of directories; track dir.fullName) {
+              <button type="button" class="file-tree-item" [class.is-active]="path === dir.fullName" (click)="navigateTo(dir.fullName)">
+                <span nz-icon nzType="folder"></span><span class="file-tree-label" [title]="dir.name">{{ dir.name }}</span>
+              </button>
+            }
+          </aside>
 
-        <nz-spin [nzSpinning]="loading">
-          <nz-table [nzData]="items" nzSize="small" [nzShowPagination]="false" [nzFrontPagination]="false">
-            <thead>
-              <tr>
-                <th>{{ 'common.name' | t }}</th>
-                <th nzWidth="120px">{{ 'common.size' | t }}</th>
-                <th nzWidth="180px">{{ 'file.modified' | t }}</th>
-                <th nzWidth="360px">{{ 'common.operation' | t }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (item of items; track item.fullName || item.name) {
-                <tr>
-                  <td>
-                    <span class="file-row">
-                      @if (item.directory) {
-                        <span nz-icon nzType="folder" class="file-icon directory"></span>
-                        <a (click)="openDirectory(item)">{{ item.name }}</a>
-                      } @else {
-                        <span nz-icon [nzType]="isImage(item) ? 'picture' : 'file'" class="file-icon"></span>
-                        <span>{{ item.name }}</span>
-                      }
-                    </span>
-                  </td>
-                  <td>{{ item.size || '-' }}</td>
-                  <td>{{ item.lastWrite | date: 'yyyy-MM-dd HH:mm' }}</td>
-                  <td>
-                    @if (!item.directory) {
-                      <button nz-button nzType="link" nzSize="small" (click)="download(item)">{{ 'common.download' | t }}</button>
-                    }
-                    <button nz-button nzType="link" nzSize="small" (click)="copy(item)">{{ 'admin.copy' | t }}</button>
-                    @if (item.directory) {
-                      <button nz-button nzType="link" nzSize="small" (click)="compress(item)">{{ 'admin.compress' | t }}</button>
-                    } @else if (isZip(item)) {
-                      <button nz-button nzType="link" nzSize="small" (click)="decompress(item)">{{ 'admin.decompress' | t }}</button>
-                    }
-                    @if (item.name !== '../') {
-                      <button nz-button nzType="link" nzSize="small" (click)="openRename(item)">{{ 'file.rename' | t }}</button>
-                      <button nz-button nzType="link" nzDanger nzSize="small" nz-popconfirm [nzPopconfirmTitle]="'file.deleteConfirm' | t" (nzOnConfirm)="remove(item)">{{ 'permission.flagDelete' | t }}</button>
-                    }
-                  </td>
-                </tr>
+          <section class="file-main">
+            <div class="file-breadcrumb">
+              @for (crumb of breadcrumbs; track crumb.path; let last = $last) {
+                @if (!last) {
+                  <a (click)="navigateTo(crumb.path)">{{ crumb.label }}</a><span class="crumb-sep">/</span>
+                } @else {
+                  <span>{{ crumb.label }}</span>
+                }
               }
-            </tbody>
-          </nz-table>
-          @if (!items.length && !loading) {
-            <nz-empty [nzNotFoundContent]="'file.emptyDir' | t"></nz-empty>
-          }
-        </nz-spin>
+            </div>
+
+            <div class="file-toolbar">
+              <nz-select [(ngModel)]="sort" (ngModelChange)="load()" style="width: 140px">
+                <nz-option nzValue="name" [nzLabel]="'file.sortName' | t"></nz-option>
+                <nz-option nzValue="size" [nzLabel]="'file.sortSize' | t"></nz-option>
+                <nz-option nzValue="lastwrite" [nzLabel]="'file.sortTime' | t"></nz-option>
+              </nz-select>
+              <span class="muted">{{ 'file.count' | t: visibleItems.length }}</span>
+            </div>
+
+            <div class="file-filters" role="group" [attr.aria-label]="'file.filterByType' | t">
+              <button type="button" class="file-chip" [class.is-active]="activeKind === 'all'" (click)="activeKind = 'all'">
+                {{ 'file.kind.all' | t }}<span class="file-chip-count">{{ fileCount }}</span>
+              </button>
+              @for (kind of kindCounts; track kind.kind) {
+                <button type="button" class="file-chip" [class.is-active]="activeKind === kind.kind" (click)="toggleKind(kind.kind)">
+                  <span nz-icon [nzType]="kindIcon(kind.kind)"></span>
+                  {{ ('file.kind.' + kind.kind) | t }}<span class="file-chip-count">{{ kind.count }}</span>
+                </button>
+              }
+            </div>
+
+            <nz-spin [nzSpinning]="loading">
+              <nz-table [nzData]="visibleItems" nzSize="small" [nzShowPagination]="false" [nzFrontPagination]="false">
+                <thead>
+                  <tr>
+                    <th>{{ 'common.name' | t }}</th>
+                    <th nzWidth="120px">{{ 'common.size' | t }}</th>
+                    <th nzWidth="180px">{{ 'file.modified' | t }}</th>
+                    <th nzWidth="360px">{{ 'common.operation' | t }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (item of visibleItems; track item.fullName || item.name) {
+                    <tr>
+                      <td>
+                        <span class="file-row">
+                          @if (item.directory) {
+                            <span nz-icon [nzType]="kindIcon(item)" class="file-icon directory"></span>
+                            <a (click)="openDirectory(item)">{{ item.name }}</a>
+                          } @else {
+                            <span nz-icon [nzType]="kindIcon(item)" class="file-icon"></span>
+                            <span [title]="item.name">{{ item.name }}</span>
+                          }
+                        </span>
+                      </td>
+                      <td>{{ item.size || '-' }}</td>
+                      <td>{{ item.lastWrite | date: 'yyyy-MM-dd HH:mm' }}</td>
+                      <td>
+                        @if (!item.directory) {
+                          <button nz-button nzType="link" nzSize="small" (click)="download(item)">{{ 'common.download' | t }}</button>
+                        }
+                        <button nz-button nzType="link" nzSize="small" (click)="copy(item)">{{ 'admin.copy' | t }}</button>
+                        @if (!item.directory && canCompressFile(item)) {
+                          <button nz-button nzType="link" nzSize="small" data-action="compress" (click)="compress(item)">{{ 'admin.compress' | t }}</button>
+                        }
+                        @if (canDecompressFile(item)) {
+                          <button nz-button nzType="link" nzSize="small" data-action="decompress" (click)="decompress(item)">{{ 'admin.decompress' | t }}</button>
+                        }
+                        @if (item.name !== '../') {
+                          <button nz-button nzType="link" nzSize="small" (click)="openRename(item)">{{ 'file.rename' | t }}</button>
+                          <button nz-button nzType="link" nzDanger nzSize="small" nz-popconfirm [nzPopconfirmTitle]="'file.deleteConfirm' | t" (nzOnConfirm)="remove(item)">{{ 'permission.flagDelete' | t }}</button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </nz-table>
+              @if (!visibleItems.length && !loading) {
+                <nz-empty [nzNotFoundContent]="activeKind === 'all' ? ('file.emptyDir' | t) : ('file.emptyFiltered' | t)"></nz-empty>
+              }
+            </nz-spin>
+          </section>
+        </div>
       </nz-card>
 
       <nz-modal
@@ -180,6 +226,116 @@ import { TranslatePipe } from '../../utils/translate.pipe';
         gap: var(--sp-2);
         margin-bottom: var(--sp-2);
       }
+      .file-layout {
+        display: grid;
+        grid-template-columns: 200px minmax(0, 1fr);
+        gap: var(--sp-4);
+      }
+      .file-tree {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+        padding-right: var(--sp-3);
+        border-right: 1px solid var(--border);
+      }
+      .file-tree-title {
+        margin-bottom: 4px;
+        color: var(--text-2);
+        font-weight: 600;
+      }
+      .file-tree-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        padding: 6px 8px;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--text-1);
+        font: inherit;
+        text-align: start;
+        cursor: pointer;
+      }
+      .file-tree-item:hover {
+        background: var(--bg-fill);
+      }
+      .file-tree-item.is-active {
+        background: var(--brand-bg);
+        color: var(--brand);
+      }
+      .file-tree-label {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .file-main {
+        min-width: 0;
+      }
+      .file-breadcrumb {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 8px;
+        color: var(--text-2);
+      }
+      .file-breadcrumb a {
+        color: var(--brand);
+        cursor: pointer;
+      }
+      .crumb-sep {
+        color: var(--text-4);
+      }
+      .file-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+      .file-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 9px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--bg-card);
+        color: var(--text-2);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .file-chip.is-active {
+        border-color: var(--brand);
+        background: var(--brand-bg);
+        color: var(--brand);
+      }
+      .file-chip-count {
+        opacity: 0.8;
+        font-variant-numeric: tabular-nums;
+      }
+      @media (max-width: 900px) {
+        .file-layout {
+          grid-template-columns: 1fr;
+        }
+        .file-tree {
+          flex-direction: row;
+          flex-wrap: wrap;
+          padding: 0 0 var(--sp-2);
+          border-right: 0;
+          border-bottom: 1px solid var(--border);
+        }
+        .file-tree-title {
+          width: 100%;
+          margin-bottom: 0;
+        }
+        .file-tree-item {
+          width: auto;
+        }
+      }
       .thumb {
         width: 28px;
         height: 28px;
@@ -214,6 +370,7 @@ export class FileManagerComponent implements OnInit {
   errorMessage = '';
   sort = 'name';
   clipboard = '';
+  activeKind: 'all' | FileKind = 'all';
   /** 新建文件夹 / 重命名弹窗（H-05） */
   nameDialog: { mode: 'mkdir' | 'rename'; target?: FileItem; value: string; error: string } | null = null;
   nameSubmitting = false;
@@ -226,6 +383,39 @@ export class FileManagerComponent implements OnInit {
 
   ngOnInit() {
     void this.load();
+  }
+
+  /** 当前目录的直接子目录（左树只展开当前层，避免遇到大目录时全量递归） */
+  get directories(): FileItem[] {
+    return this.items.filter((item) => item.directory && item.name && item.name !== '..' && item.name !== '.');
+  }
+
+  /** 可点击面包屑 */
+  get breadcrumbs(): { path: string; label: string }[] {
+    const parts = (this.path ?? '').replace(/\\/g, '/').split('/').filter(Boolean);
+    const list = [{ path: '', label: '/' }];
+    let acc = '';
+    for (const part of parts) {
+      acc = acc ? `${acc}/${part}` : part;
+      list.push({ path: acc, label: part });
+    }
+    return list;
+  }
+
+  /** 当前目录实际出现的文件类型与数量 */
+  get kindCounts() {
+    return countFileKinds(this.items);
+  }
+
+  /** “全部”只统计文件，目录始终显示且不参与类型筛选 */
+  get fileCount(): number {
+    return this.items.filter((item) => !item.directory).length;
+  }
+
+  /** 目录始终显示，文件按选中类型筛选 */
+  get visibleItems(): FileItem[] {
+    if (this.activeKind === 'all') return this.items;
+    return this.items.filter((item) => item.directory || fileKindOf(item) === this.activeKind);
   }
 
   async load() {
@@ -241,8 +431,25 @@ export class FileManagerComponent implements OnInit {
   }
 
   openDirectory(item: FileItem) {
-    this.path = item.name === '../' ? parentPath(this.path) : item.fullName;
+    this.navigateTo(item.name === '../' ? parentPath(this.path) : item.fullName);
+  }
+
+  /** 切换目录：重置类型筛选并重新加载 */
+  navigateTo(path: string) {
+    this.path = path;
+    this.activeKind = 'all';
     void this.load();
+  }
+
+  /** 点击类型 chip：再次点击取消筛选 */
+  toggleKind(kind: FileKind) {
+    this.activeKind = this.activeKind === kind ? 'all' : kind;
+  }
+
+  /** 文件/目录类型图标 */
+  kindIcon(itemOrKind: FileItem | FileKind): string {
+    if (typeof itemOrKind === 'string') return fileKindIcon(itemOrKind);
+    return fileKindIcon(fileKindOf(itemOrKind));
   }
 
   /** 新建文件夹（当前目录） */
@@ -387,12 +594,12 @@ export class FileManagerComponent implements OnInit {
     }
   }
 
-  isImage(item: FileItem): boolean {
-    return ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.svg', '.ico'].includes(fileExtension(item.name));
+  canCompressFile(item: FileItem): boolean {
+    return canCompressFileOf(item);
   }
 
-  isZip(item: FileItem): boolean {
-    return ['.zip', '.rar', '.7z', '.gz', '.tar'].includes(fileExtension(item.name));
+  canDecompressFile(item: FileItem): boolean {
+    return canDecompressFileOf(item);
   }
 }
 

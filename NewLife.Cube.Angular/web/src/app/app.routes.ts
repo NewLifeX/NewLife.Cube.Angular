@@ -80,6 +80,11 @@ export const routes: Routes = [
         data: { title: '服务器信息' },
       },
       {
+        path: 'Admin/Index/Main',
+        loadComponent: () => import('./pages/admin/server-info.component').then(m => m.ServerInfoComponent),
+        data: { title: '服务器信息' },
+      },
+      {
         path: 'admin/tenant/:id/members',
         loadComponent: () => import('./pages/admin/tenant-member.component').then(m => m.TenantMemberComponent),
         data: { title: '租户成员' },
@@ -101,6 +106,11 @@ export const routes: Routes = [
       },
       {
         path: 'admin/files',
+        loadComponent: () => import('./pages/admin/file-manager.component').then(m => m.FileManagerComponent),
+        data: { title: '文件管理' },
+      },
+      {
+        path: 'Admin/File',
         loadComponent: () => import('./pages/admin/file-manager.component').then(m => m.FileManagerComponent),
         data: { title: '文件管理' },
       },

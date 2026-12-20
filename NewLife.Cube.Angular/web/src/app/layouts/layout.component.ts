@@ -788,7 +788,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
       '/notify': this.appService.t('nav.notify'),
       '/admin/settings/core': this.appService.t('admin.settings'),
       '/admin/files': this.appService.t('admin.files'),
+      '/Admin/File': this.appService.t('admin.files'),
       '/admin/tools': this.appService.t('admin.tools'),
+      '/admin/server': this.appService.t('server.title'),
+      '/Admin/Index/Main': this.appService.t('server.title'),
     };
     if (fixed[path]) return fixed[path];
     const chain = findMenuChain(this.userService.menus(), path);
