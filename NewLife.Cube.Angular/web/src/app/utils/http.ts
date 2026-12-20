@@ -96,7 +96,15 @@ export function fieldErrorsOf(error: unknown): FieldError[] {
 export function resolveError(error: unknown): ResolvedError {
   const status = statusOf(error);
   const code = isApiError(error) ? Number(error.code) : status >= 400 ? status : 0;
+  const responseData = (error as { response?: { data?: { message?: unknown; Message?: unknown } } } | null)?.response?.data;
+  const responseMessage =
+    typeof responseData?.message === 'string'
+      ? responseData.message
+      : typeof responseData?.Message === 'string'
+        ? responseData.Message
+        : '';
   const message =
+    responseMessage.trim() ||
     (error instanceof Error && error.message) ||
     (typeof error === 'string' ? error : '') ||
     '';

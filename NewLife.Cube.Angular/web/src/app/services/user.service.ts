@@ -5,6 +5,15 @@ import { ApiService, UNAUTHORIZED_EVENT } from './api.service';
 import { PrefsService } from './prefs.service';
 import { languageHeaders, saveTenant, tenantHeaders } from '../utils/auth';
 import { buildSwitchTenantRequest, normalizeTenantResult, type TenantMembershipResult } from '../utils/tenant';
+import { clearRefreshToken, revokeRefreshSession, storeLoginRefreshToken } from '../utils/token-refresh';
+
+/** 本次登录的刷新会话选项 */
+export interface LoginSessionOptions {
+  /** 是否勾选记住我或具备服务端刷新凭据 */
+  remember?: boolean;
+  /** 刷新令牌归属用户名 */
+  username?: string;
+}
 
 @Injectable({ providedIn: 'root' })
 export class UserService {
@@ -35,29 +44,32 @@ export class UserService {
   }
 
   /** 保存登录令牌（所有登录分支共用） */
-  saveToken(result: LoginResult | null | undefined): boolean {
+  saveToken(result: LoginResult | null | undefined, options?: LoginSessionOptions): boolean {
     if (!result?.accessToken) return false;
     this.api.api.tokenManager.setToken(result.accessToken, result.expireIn);
+    storeLoginRefreshToken(result.refreshToken, options?.remember === true, options?.username);
     return true;
   }
 
   /** 密码登录：自动 Challenge 加密，成功后保存令牌并刷新用户与菜单 */
   async login(username: string, password: string, opts?: PasswordLoginOptions) {
     const res = await this.api.user.loginWithPassword(username, password, opts);
-    if (res.data?.accessToken) await this.afterLogin(res.data);
+    if (res.data?.accessToken) {
+      await this.afterLogin(res.data, { remember: opts?.remember === true, username });
+    }
     return res;
   }
 
   /** 验证码登录（手机/邮箱） */
   async loginByCode(username: string, code: string, category: 'mobile' | 'mail') {
     const res = await this.api.user.login({ username, password: code, category });
-    if (res.data?.accessToken) await this.afterLogin(res.data);
+    if (res.data?.accessToken) await this.afterLogin(res.data, { remember: true, username });
     return res;
   }
 
   /** 登录成功后的统一处理 */
-  async afterLogin(result: LoginResult) {
-    this.saveToken(result);
+  async afterLogin(result: LoginResult, options?: LoginSessionOptions) {
+    this.saveToken(result, options);
     clearPageMetaCache();
     // 令牌已保存，用户信息/菜单失败不阻断进入系统
     await this.fetchUserInfo().catch(() => undefined);
@@ -71,6 +83,9 @@ export class UserService {
       /* 令牌已失效时仍清理本地状态 */
     }
     this.api.api.tokenManager.clearToken();
+    revokeRefreshSession();
+    clearRefreshToken();
+    saveTenant('');
     this._user.set(null);
     this._menus.set([]);
     clearPageMetaCache();

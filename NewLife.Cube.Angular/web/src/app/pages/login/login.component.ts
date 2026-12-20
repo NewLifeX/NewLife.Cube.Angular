@@ -15,7 +15,7 @@ import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzTabsModule } from 'ng-zorro-antd/tabs';
 import { NzMessageService } from 'ng-zorro-antd/message';
-import type { LoginConfig, LoginResult, OAuthProvider } from '@newlifex/cube';
+import type { LoginConfig, LoginResult, OAuthProvider, TenantOption } from '@newlifex/cube';
 import { ApiService } from '../../services/api.service';
 import { UserService } from '../../services/user.service';
 import { AppService } from '../../services/app.service';
@@ -31,6 +31,7 @@ import { extractCaptchaChallenge, extractMfaChallenge, resolveError } from '../.
 import { hasOAuthCallback, parseOAuthCallback } from '../../utils/oauth';
 import { TranslatePipe } from '../../utils/translate.pipe';
 import { translate } from '../../utils/i18n';
+import { getRememberLogin, setRememberLogin } from '../../utils/token-refresh';
 
 const MFA_TOKEN_KEY = 'cube.angular.mfaToken';
 
@@ -99,6 +100,25 @@ const MFA_TOKEN_KEY = 'cube.angular.mfaToken';
               }
             </div>
 
+        @if (showTenantBanner) {
+          <div class="tenant-context" data-testid="login-tenant-context">
+            <span class="tenant-context-text">{{ loginTenantTip }}</span>
+            @if (showTenantSwitch) {
+              <nz-select
+                class="tenant-context-switch"
+                data-testid="login-tenant-switch"
+                [ngModel]="currentTenantId"
+                (ngModelChange)="switchLoginTenant($event)"
+                nzSize="small"
+              >
+                @for (item of tenantOptions; track item.id) {
+                  <nz-option [nzValue]="item.id" [nzLabel]="item.name || item.code || ('#' + item.id)"></nz-option>
+                }
+              </nz-select>
+            }
+          </div>
+        }
+
         @if (pendingMessage) {
           <nz-alert nzType="warning" [nzMessage]="pendingMessage" nzShowIcon class="login-alert">
             <button nz-button nzType="link" nzSize="small" (click)="resendActivation()">{{ 'auth.resend' | t }}</button>
@@ -143,11 +163,8 @@ const MFA_TOKEN_KEY = 'cube.angular.mfaToken';
                       </nz-form-control>
                     </nz-form-item>
                   }
-                  <!-- 多租户：明确告知正在登录哪个租户（后端已用 EnableTenant && LoginShowTenant 合成该开关） -->
-                  @if (loginTenantTip) {
-                    <nz-alert nzType="info" [nzMessage]="loginTenantTip" nzShowIcon class="mb-4" data-testid="login-tenant-tip" />
-                  }
-                  @if (abilities.enableTenant) {
+                  <!-- 多租户：有登录页租户下拉时不再重复显示手填框 -->
+                  @if (abilities.enableTenant && !showTenantSwitch) {
                     <nz-form-item>
                       <nz-form-label [nzNoColon]="true">{{ 'login.tenant' | t }}</nz-form-label>
                       <nz-form-control>
@@ -156,7 +173,7 @@ const MFA_TOKEN_KEY = 'cube.angular.mfaToken';
                     </nz-form-item>
                   }
                   <nz-form-item>
-                    <label nz-checkbox [(ngModel)]="remember" name="remember">{{ 'auth.remember' | t }}</label>
+                    <label nz-checkbox [ngModel]="remember" (ngModelChange)="onRememberChange($event)" name="remember">{{ 'auth.remember' | t }}</label>
                   </nz-form-item>
                   <button nz-button nzType="primary" nzBlock nzSize="large" [nzLoading]="loading" [disabled]="rateLimitCountdown > 0">{{ 'login.title' | t }}</button>
                 </form>
@@ -413,6 +430,27 @@ const MFA_TOKEN_KEY = 'cube.angular.mfaToken';
       .login-alert {
         margin-bottom: 12px;
       }
+      .tenant-context {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 12px;
+        padding: 8px 10px;
+        border-radius: var(--radius-sm);
+        background: var(--bg-fill-2);
+        color: var(--text-2);
+        line-height: 1.6;
+      }
+      .tenant-context-text {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .tenant-context-switch {
+        flex: 0 0 160px;
+        max-width: 100%;
+      }
       .auth-panel .ant-input,
       .auth-panel .ant-input-affix-wrapper {
         height: 40px;
@@ -552,12 +590,45 @@ export class LoginComponent implements OnInit, OnDestroy {
   /** 登录配置（/Auth/LoginConfig），用于租户提示等 */
   loginConfig: LoginConfig | null = null;
 
+  /** 登录页切换下拉选中的租户编号 */
+  selectedTenantId: number | null = null;
+
+  /** 登录页可切换的租户 */
+  get tenantOptions(): TenantOption[] {
+    return this.loginConfig?.tenants ?? [];
+  }
+
+  /** 是否显示登录页租户切换下拉 */
+  get showTenantSwitch(): boolean {
+    return this.loginConfig?.loginTenantSwitch === true && this.tenantOptions.length > 0;
+  }
+
+  /** 当前租户编号：优先选中项，其次按后端回传编码反查 */
+  get currentTenantId(): number | null {
+    if (this.selectedTenantId != null) return this.selectedTenantId;
+    const code = this.loginConfig?.code;
+    if (!code) return null;
+    const hit = this.tenantOptions.find((item) => item.code === code);
+    return hit?.id ?? null;
+  }
+
+  /** 当前租户展示名称，缺失时回退编号/编码 */
+  get currentTenantName(): string {
+    const cfg = this.loginConfig;
+    if (cfg?.tenantName) return cfg.tenantName;
+    const hit = this.tenantOptions.find((item) => item.id === this.currentTenantId);
+    return hit?.name || hit?.code || cfg?.code || '';
+  }
+
+  /** 是否显示登录前租户上下文 */
+  get showTenantBanner(): boolean {
+    return this.loginConfig?.loginShowTenant === true && !!this.currentTenantName;
+  }
+
   /** 正在登录的租户提示；后端 loginShowTenant 且解析到租户时非空 */
   get loginTenantTip(): string {
-    // 共享包 LoginConfig 类型尚未含租户字段，按后端契约断言（共享包已补，待发版）
-    const cfg = this.loginConfig as (LoginConfig & { loginShowTenant?: boolean; tenantName?: string | null }) | null;
-    if (!cfg?.loginShowTenant || !cfg.tenantName) return '';
-    return translate('login.signingIn', this.appService.language(), cfg.tenantName);
+    if (!this.showTenantBanner) return '';
+    return translate('login.signingIn', this.appService.language(), this.currentTenantName);
   }
 
   smsAccount = '';
@@ -590,6 +661,9 @@ export class LoginComponent implements OnInit, OnDestroy {
   mfaError = '';
   mfaLoading = false;
   rateLimitCountdown = 0;
+  /** 触发 MFA 的密码登录是否勾选了记住我、账号是什么 */
+  private mfaRemember = false;
+  private mfaUsername = '';
 
   /** 租户查询参数 */
   private tenant: { appId?: string; tenantCode?: string } = {};
@@ -613,6 +687,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   async ngOnInit() {
     this.tenant = resolveRegisterTenant(this.route.snapshot.queryParams as Record<string, unknown>);
     if (this.tenant.tenantCode) this.tenantCode = this.tenant.tenantCode;
+    this.remember = getRememberLogin();
 
     // 单点登录 / OAuth 回跳：令牌优先于已有会话，失败进入回跳注册
     if (await this.handleOAuthCallback()) return;
@@ -627,22 +702,88 @@ export class LoginComponent implements OnInit, OnDestroy {
     if (savedMfa) {
       this.mfaToken = savedMfa;
       this.mfaVisible = true;
+      this.readMfaContext();
     }
 
-    await this.appService.fetchSiteConfig();
+    await this.loadLoginContext(this.tenant.tenantCode || undefined);
+  }
+
+  /** 读取登录配置与站点品牌；非法租户给出明确提示，不静默落到别的租户 */
+  private async loadLoginContext(tenant?: string) {
+    await this.appService.fetchSiteConfig(tenant);
+    this.refreshBranding();
+    try {
+      const res = await this.api.user.getLoginConfig(tenant);
+      const config: LoginConfig | null = res.data ?? null;
+      if (!config) throw new Error(res.message || this.t('list.configLoadFailed'));
+      await this.applyLoginConfig(config);
+      if (config.code && !this.tenantCode) this.tenantCode = config.code;
+    } catch (error) {
+      this.loginConfig = null;
+      this.errorMessage = resolveError(error).message || this.t('list.configLoadFailed');
+    }
+  }
+
+  /** 应用登录能力、OAuth 与租户上下文 */
+  private async applyLoginConfig(config: LoginConfig) {
+    this.loginConfig = config;
+    this.abilities = resolveLoginAbilities(config);
+    this.oauthProviders = config.oauth ?? [];
+    if (config.code) {
+      const hit = (config.tenants ?? []).find((item) => item.code === config.code);
+      if (hit) this.selectedTenantId = hit.id;
+    }
+    if (this.abilities.captcha) await this.refreshCaptcha();
+    else {
+      this.captchaId = '';
+      this.captchaHtml = null;
+      this.captchaCode = '';
+    }
+  }
+
+  /** 品牌名/Logo/版权/背景随站点配置（含租户）刷新 */
+  private refreshBranding() {
     const site = this.appService.siteConfig();
     this.copyrightHtml = site?.copyright ? this.sanitizer.bypassSecurityTrustHtml(site.copyright) : null;
-    if (site?.loginBackground) this.backgroundStyle = `url(${site.loginBackground})`;
+    this.backgroundStyle = site?.loginBackground ? `url(${site.loginBackground})` : '';
+  }
 
+  /**
+   * 切换登录页租户：只重新拉取配置与站点品牌，不改变登录态；
+   * 失败时保留原租户配置与页面。
+   *
+   * @param tenantId 租户编号
+   */
+  async switchLoginTenant(tenantId: number) {
+    if (tenantId == null || tenantId === this.currentTenantId) return;
+    const target = this.tenantOptions.find((item) => item.id === tenantId);
+    if (!target) return;
+    const key = target.code || String(tenantId);
+    const previous = {
+      config: this.loginConfig,
+      abilities: this.abilities,
+      oauth: this.oauthProviders,
+      tenantCode: this.tenantCode,
+      selected: this.selectedTenantId,
+    };
+    this.selectedTenantId = tenantId;
+    this.errorMessage = '';
     try {
-      const res = await this.api.user.getLoginConfig(this.tenant.tenantCode);
+      const res = await this.api.user.getLoginConfig(key);
       const config: LoginConfig | null = res.data ?? null;
-      this.abilities = resolveLoginAbilities(config);
-      this.oauthProviders = config?.oauth ?? [];
-      if (config?.code && !this.tenantCode) this.tenantCode = config.code;
-      if (this.abilities.captcha) await this.refreshCaptcha();
-    } catch {
-      // 登录页配置加载失败不阻塞密码登录
+      if (!config) throw new Error(res.message || this.t('list.configLoadFailed'));
+      await this.appService.fetchSiteConfig(key);
+      this.tenantCode = config.code || key;
+      await this.applyLoginConfig(config);
+      this.refreshBranding();
+    } catch (error) {
+      this.loginConfig = previous.config;
+      this.abilities = previous.abilities;
+      this.oauthProviders = previous.oauth;
+      this.tenantCode = previous.tenantCode;
+      this.selectedTenantId = previous.selected;
+      this.errorMessage = resolveError(error).message || this.t('list.configLoadFailed');
+      this.message.error(this.errorMessage);
     }
   }
 
@@ -662,7 +803,13 @@ export class LoginComponent implements OnInit, OnDestroy {
   }
 
   changeLanguage(language: string) {
-    this.appService.setLanguage(language);
+    this.appService.setLanguage(language, this.tenantCode || undefined);
+  }
+
+  /** 记住我偏好写入本地；取消勾选立即撤销刷新资格 */
+  onRememberChange(remember: boolean) {
+    this.remember = remember;
+    setRememberLogin(remember);
   }
 
   private redirect(): string {
@@ -751,10 +898,13 @@ export class LoginComponent implements OnInit, OnDestroy {
     const mfaToken = extractMfaChallenge(error);
     if (mfaToken) {
       this.mfaToken = mfaToken;
+      this.mfaRemember = this.remember;
+      this.mfaUsername = this.username;
       this.mfaCode = '';
       this.mfaError = '';
       this.mfaVisible = true;
       this.writeMfaToken(mfaToken);
+      this.writeMfaContext();
       this.errorMessage = '';
       return;
     }
@@ -811,10 +961,36 @@ export class LoginComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** 记住触发 MFA 的账号与记住我选择，刷新页面仍可完成续期资格判定 */
+  private writeMfaContext() {
+    try {
+      sessionStorage.setItem(
+        MFA_TOKEN_KEY + '.ctx',
+        JSON.stringify({ remember: this.mfaRemember, username: this.mfaUsername }),
+      );
+    } catch {
+      /* 隐私模式忽略 */
+    }
+  }
+
+  /** 恢复 MFA 上下文 */
+  private readMfaContext() {
+    try {
+      const raw = sessionStorage.getItem(MFA_TOKEN_KEY + '.ctx');
+      if (!raw) return;
+      const value = JSON.parse(raw) as { remember?: boolean; username?: string };
+      this.mfaRemember = value.remember === true;
+      this.mfaUsername = typeof value.username === 'string' ? value.username : '';
+    } catch {
+      /* 隐私模式或坏数据忽略 */
+    }
+  }
+
   private clearMfaToken() {
     try {
       sessionStorage.removeItem(MFA_TOKEN_KEY);
       sessionStorage.removeItem(MFA_TOKEN_KEY + '.at');
+      sessionStorage.removeItem(MFA_TOKEN_KEY + '.ctx');
     } catch {
       /* 隐私模式忽略 */
     }
@@ -840,8 +1016,10 @@ export class LoginComponent implements OnInit, OnDestroy {
       return true;
     }
     if (callback.accessToken) {
-      this.userService.saveToken({ accessToken: callback.accessToken });
-      await this.userService.afterLogin({ accessToken: callback.accessToken });
+      await this.userService.afterLogin(
+        { accessToken: callback.accessToken, refreshToken: callback.refreshToken || undefined },
+        { remember: !!callback.refreshToken, username: callback.userName || undefined },
+      );
       this.message.success(this.t('login.msgSuccess'));
       await this.router.navigateByUrl(this.redirect());
       return true;
@@ -897,7 +1075,10 @@ export class LoginComponent implements OnInit, OnDestroy {
           refreshToken: res.data.refreshToken,
           expireIn: res.data.expireIn,
         };
-        await this.userService.afterLogin(result);
+        await this.userService.afterLogin(result, {
+          remember: this.mfaRemember,
+          username: this.mfaUsername || this.username,
+        });
         this.mfaVisible = false;
         this.clearMfaToken();
         this.message.success(this.t('login.msgSuccess'));
@@ -982,4 +1163,3 @@ export class LoginComponent implements OnInit, OnDestroy {
     return typeof error === 'string' && error ? error : fallback;
   }
 }
-

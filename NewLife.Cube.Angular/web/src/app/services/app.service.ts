@@ -6,6 +6,7 @@ import { UserService } from './user.service';
 import { DirtyStateService } from './dirty-state.service';
 import { applyDocumentLanguage } from '../utils/i18n';
 import { loadLanguage, saveLanguage } from '../utils/auth';
+import { DENSITY_STORAGE_KEY, parseDensity, type DisplayDensity } from '../utils/density';
 
 const THEME_KEY = 'cube.angular.theme';
 const LAYOUT_KEY = 'cube.angular.layout';
@@ -52,11 +53,13 @@ export class AppService {
   private _darkMode = signal(loadDarkMode());
   private _siteConfig = signal<SiteConfig | null>(null);
   private _layout = signal<LayoutMode>(loadLayoutMode());
+  private _density = signal<DisplayDensity>(parseDensity(storage()?.getItem(DENSITY_STORAGE_KEY)));
 
   readonly collapsed = this._collapsed.asReadonly();
   readonly darkMode = this._darkMode.asReadonly();
   readonly siteConfig = this._siteConfig.asReadonly();
   readonly layout = this._layout.asReadonly();
+  readonly density = this._density.asReadonly();
   /** 当前语言（与 I18nService 同步） */
   readonly language = computed(() => this.i18n.lang());
   readonly dir = computed(() => this.i18n.dir());
@@ -72,8 +75,25 @@ export class AppService {
   /** 应用首屏主题（main.ts 启动时调用一次） */
   initTheme() {
     this.applyDarkMode(this._darkMode());
+    this.applyDensity(this._density());
     applyDocumentLanguage(this.i18n.lang());
     if (loadLanguage() !== this.i18n.lang()) saveLanguage(loadLanguage() ? this.i18n.lang() : '');
+  }
+
+  /**
+   * 设置列表显示密度并持久化。
+   *
+   * @param value 紧凑/适中/宽松
+   */
+  setDensity(value: DisplayDensity | string) {
+    const normalized = parseDensity(value);
+    this._density.set(normalized);
+    try {
+      storage()?.setItem(DENSITY_STORAGE_KEY, normalized);
+    } catch {
+      /* 隐私模式忽略 */
+    }
+    this.applyDensity(normalized);
   }
 
   toggleCollapsed() {
@@ -106,12 +126,12 @@ export class AppService {
   }
 
   /** 切换界面语言：即时切换词表；无未保存表单时整页刷新让后端文案同步 */
-  setLanguage(language: string) {
+  setLanguage(language: string, tenant?: string) {
     this.i18n.setLanguage(language);
     applyDocumentLanguage(this.i18n.lang());
     saveLanguage(language ? this.i18n.lang() : '');
     clearPageMetaCache();
-    void this.fetchSiteConfig();
+    void this.fetchSiteConfig(tenant);
     if (this.userService.isLoggedIn()) void this.userService.fetchMenus().catch(() => undefined);
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cube:language-changed'));
     // 有脏表单时保持当前页面（词表已即时切换），避免丢失输入
@@ -125,13 +145,18 @@ export class AppService {
     return this.i18n.t(key, ...args);
   }
 
-  async fetchSiteConfig() {
+  /**
+   * 读取站点配置并应用品牌、语言默认值与选项。
+   *
+   * @param tenant 登录页选中的租户标识；为空时由服务端按当前上下文解析
+   */
+  async fetchSiteConfig(tenant?: string) {
     try {
-      const res = await this.api.site.getSite();
+      const res = await this.api.site.getSite(tenant);
       if (res.data) {
         this._siteConfig.set(res.data);
         this.i18n.mergeOptions(res.data.language?.options ?? []);
-        if (!this.language() && res.data.language?.current) this.i18n.setLanguage(res.data.language.current);
+        this.i18n.applySiteLanguage(res.data.language);
       }
     } catch {
       /* 站点配置加载失败不阻塞页面 */
@@ -155,5 +180,10 @@ export class AppService {
     } else if (link) {
       link.remove();
     }
+  }
+
+  private applyDensity(value: DisplayDensity) {
+    if (typeof document === 'undefined') return;
+    document.documentElement.setAttribute('data-cube-density', value);
   }
 }

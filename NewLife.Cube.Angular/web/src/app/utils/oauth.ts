@@ -13,6 +13,10 @@
 export interface OAuthCallback {
   /** 已绑定的访问令牌 */
   accessToken: string;
+  /** SSO 回跳附带的刷新令牌（与访问令牌一起轮换） */
+  refreshToken: string;
+  /** 刷新令牌归属用户名 */
+  userName: string;
   /** 未绑定的 OAuth 临时令牌（进入回跳注册） */
   oauthToken: string;
   /** 第三方平台名 */
@@ -26,6 +30,8 @@ export interface OAuthCallback {
 }
 
 const TOKEN_KEYS = ['token', 'access_token', 'accessToken', 'jwt'];
+const REFRESH_KEYS = ['refresh_token', 'refreshToken'];
+const USER_KEYS = ['u', 'userName', 'user_name', 'user'];
 const OAUTH_KEYS = ['oauthToken', 'oauth_token', 'pendingToken', 'bindToken'];
 const ERROR_KEYS = ['error', 'error_code', 'errCode'];
 const DESC_KEYS = ['error_description', 'errorDescription', 'error_message', 'errMsg', 'message'];
@@ -58,6 +64,8 @@ export function parseOAuthCallback(url: string): OAuthCallback {
 
   const params = { ...parseQuery(search), ...parseQuery(hash) };
   const accessToken = pick(params, TOKEN_KEYS);
+  const refreshToken = pick(params, REFRESH_KEYS);
+  const userName = pick(params, USER_KEYS);
   // 片段里的 `token=` 可能带 JWT 前缀，保持原样
   const oauthToken = pick(params, OAUTH_KEYS);
   const error = pick(params, ERROR_KEYS);
@@ -66,12 +74,24 @@ export function parseOAuthCallback(url: string): OAuthCallback {
   const path = text.split(/[?#]/)[0] || '/login';
   // 清理凭据参数，保留 redirect 等其它查询参数，避免登录后丢失回跳目标
   const remaining = new URLSearchParams(search);
-  for (const key of [...TOKEN_KEYS, ...OAUTH_KEYS, ...ERROR_KEYS, ...DESC_KEYS, ...PROVIDER_KEYS]) remaining.delete(key);
+  for (const key of [
+    ...TOKEN_KEYS,
+    ...REFRESH_KEYS,
+    ...USER_KEYS,
+    ...OAUTH_KEYS,
+    ...ERROR_KEYS,
+    ...DESC_KEYS,
+    ...PROVIDER_KEYS,
+  ]) {
+    remaining.delete(key);
+  }
   const rest = remaining.toString();
   const cleanUrl = rest ? `${path}?${rest}` : path;
 
   return {
     accessToken,
+    refreshToken,
+    userName,
     oauthToken,
     provider: pick(params, PROVIDER_KEYS),
     error,

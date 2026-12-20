@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { createCubeApi, type CubeApi } from '@newlifex/cube';
 import { languageHeaders, tenantHeaders } from '../utils/auth';
+import { createTokenRefreshPolicy } from '../utils/token-refresh';
 
 /** 全局请求事件名 */
 export const UNAUTHORIZED_EVENT = 'cube:unauthorized';
@@ -17,8 +18,17 @@ export class ApiService {
   private _api: CubeApi;
 
   constructor() {
+    const tokenRefresh = createTokenRefreshPolicy({
+      getAccessToken: () => this._api.tokenManager.getToken(),
+      setAccessToken: (token, expireIn) => this._api.tokenManager.setToken(token, expireIn),
+      requestRefresh: async (refreshToken, userName) => {
+        const res = await this._api.user.refreshToken({ refreshToken, userName });
+        return res.data;
+      },
+    });
     this._api = createCubeApi({
       baseURL: '',
+      tokenRefresh,
       // 服务端按 Accept-Language 解析菜单/元数据/消息语言；X-Tenant 传递多租户编码
       additionalRequestHeaders: () => ({ ...languageHeaders(), ...tenantHeaders() }),
       onUnauthorized: () => {

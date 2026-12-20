@@ -85,6 +85,16 @@ describe('HTTP 错误归一', () => {
     assert.equal(isNetworkError({ code: 'ERR_NETWORK' }), true);
     assert.equal(retryAfterOf({ response: { headers: { 'retry-after': '12' } } }), 12);
   });
+
+  it('HTTP 错误优先展示响应体里的服务端消息', () => {
+    const error = {
+      isAxiosError: true,
+      message: 'Request failed with status code 400',
+      response: { status: 400, data: { code: 400, message: '租户不存在' } },
+    };
+    assert.equal(resolveError(error).message, '租户不存在');
+    assert.equal(resolveError(error).kind, 'business');
+  });
 });
 
 describe('OAuth 回跳解析', () => {

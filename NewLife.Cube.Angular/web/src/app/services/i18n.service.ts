@@ -14,6 +14,14 @@ import {
 } from '../utils/i18n';
 import { loadLanguage, saveLanguage } from '../utils/auth';
 
+/** 后端下发的站点语言设置（与 SiteConfig.language 同形） */
+export interface SiteLanguageSetting {
+  current?: string;
+  default?: string;
+  locked?: boolean;
+  options?: { name?: string; nativeName?: string; englishName?: string }[];
+}
+
 /**
  * 界面语言服务。
  *
@@ -78,6 +86,34 @@ export class I18nService {
       result.push(item);
     }
     if (result.length) this._options.set(result);
+  }
+
+  /**
+   * 应用站点默认/锁定语言：URL 无语言时，未显式保存偏好的用户跟随站点。
+   *
+   * @param language 站点语言设置
+   */
+  applySiteLanguage(language?: SiteLanguageSetting | null): void {
+    if (!language) return;
+    const allowed = new Set<LangCode>();
+    for (const item of language.options ?? []) {
+      const raw = (item?.name ?? '').trim().toLowerCase();
+      if (!raw) continue;
+      const hit = LANGUAGES.find((lang) => lang.code.toLowerCase() === raw || lang.name.toLowerCase() === raw);
+      if (hit) allowed.add(hit.code);
+    }
+    const pick = (value?: string | null): LangCode | undefined => {
+      if (!value) return undefined;
+      const code = normalizeLang(value);
+      if (allowed.size && !allowed.has(code)) return undefined;
+      return code;
+    };
+
+    const saved = loadLanguage();
+    const target = language.locked
+      ? pick(language.current) ?? pick(language.default) ?? pick(browserLanguage())
+      : pick(saved) ?? pick(language.current) ?? pick(language.default) ?? pick(browserLanguage());
+    if (target && target !== this._lang()) this.setLanguage(target);
   }
 
   /** 语言对应的后端代码（Accept-Language） */
