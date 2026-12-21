@@ -12,6 +12,7 @@ import {
   cellText,
   hasDictionary,
   isLongTextCell,
+  linkTemplateHasValue,
   resolveCellKind,
   widgetOf,
   type CellKind,
@@ -75,8 +76,12 @@ import { TranslatePipe } from '../utils/translate.pipe';
         </a>
       }
       @case ('link') {
-        <a [href]="url" [target]="field.target === '_blank' ? '_blank' : null" rel="noopener noreferrer"
-          (click)="onLink($event)">{{ text || field.text || ('common.view' | t) }}</a>
+        @if (linkable) {
+          <a [href]="url" [target]="field.target === '_blank' ? '_blank' : null" rel="noopener noreferrer"
+            (click)="onLink($event)">{{ text || field.text || ('common.view' | t) }}</a>
+        } @else {
+          <span class="cell-empty">—</span>
+        }
       }
       @case ('html') {
         <span class="cell-ellipsis" [nz-tooltip]="text" [innerHTML]="html"></span>
@@ -175,6 +180,11 @@ export class TableCellComponent {
 
   get url(): string {
     return this.field.url ? resolveUrl(this.field.url, this.row) : '#';
+  }
+
+  /** 行占位符都有值才渲染链接；空 TraceId 不再拼出指向空 id 的星尘地址 */
+  get linkable(): boolean {
+    return !!this.field.url && linkTemplateHasValue(this.field.url, this.row);
   }
 
   get imageUrl(): string {

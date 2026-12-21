@@ -45,6 +45,7 @@ import {
   formatPercent,
   formatTimeSpan,
   isEnableField,
+  linkTemplateHasValue,
   resolveCellKind,
   rowClassOf,
 } from '../src/app/utils/cell.ts';
@@ -292,6 +293,10 @@ describe('列表单元格', () => {
     assert.equal(resolveCellKind({ name: 'D', typeName: 'DateTime' } as DataField), 'datetime');
     assert.equal(resolveCellKind({ name: 'H', itemType: 'html', typeName: 'String' } as DataField), 'html');
     assert.equal(resolveCellKind({ name: 'U', url: '/x/{Id}' } as DataField), 'link');
+    assert.equal(linkTemplateHasValue('/x/{Id}', { Id: 1 }), true);
+    assert.equal(linkTemplateHasValue('/x/{Id}', { Id: '' }), false);
+    assert.equal(linkTemplateHasValue('/x/{TraceId}', {}), false);
+    assert.equal(linkTemplateHasValue('/x/static', {}), true);
   });
 
   it('格式化', () => {

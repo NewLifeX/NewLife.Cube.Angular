@@ -147,6 +147,15 @@ export function resolveCellKind(field: DataField): CellKind {
   return 'text';
 }
 
+/** 链接 URL 模板中的 {字段} 是否都有行值；没有占位符视为有效（空 TraceId 不生成星尘坏链接） */
+export function linkTemplateHasValue(template: string | undefined, row: Record<string, unknown>): boolean {
+  if (!template) return false;
+  return Array.from(template.matchAll(/\{(\w+)\}/g), (match) => match[1]).every((key) => {
+    const value = getFieldValue(row, key);
+    return value !== undefined && value !== null && value !== '';
+  });
+}
+
 /** 千分位 */
 export function formatThousands(value: number, scale?: number): string {
   const digits = Number.isFinite(Number(scale)) ? Math.max(0, Math.min(6, Number(scale))) : undefined;
