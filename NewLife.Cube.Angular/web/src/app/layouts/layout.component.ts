@@ -297,6 +297,7 @@ const TABS_KEY = 'cube.angular.tabs';
                   [disabled]="!tabMenuState.refresh"
                   (click)="runTabMenu('refresh')"
                 >
+                  <span nz-icon nzType="reload" class="tab-context-icon" aria-hidden="true"></span>
                   {{ appService.t('tabs.refresh') }}
                 </button>
                 <div class="tab-context-separator" role="separator"></div>
@@ -308,6 +309,7 @@ const TABS_KEY = 'cube.angular.tabs';
                   [disabled]="!tabMenuState.close"
                   (click)="runTabMenu('close')"
                 >
+                  <span nz-icon nzType="close" class="tab-context-icon" aria-hidden="true"></span>
                   {{ appService.t('tabs.close') }}
                 </button>
                 <button
@@ -318,6 +320,7 @@ const TABS_KEY = 'cube.angular.tabs';
                   [disabled]="!tabMenuState.closeOthers"
                   (click)="runTabMenu('closeOthers')"
                 >
+                  <span nz-icon nzType="minus-circle" class="tab-context-icon" aria-hidden="true"></span>
                   {{ appService.t('tabs.closeOthers') }}
                 </button>
                 <button
@@ -328,6 +331,7 @@ const TABS_KEY = 'cube.angular.tabs';
                   [disabled]="!tabMenuState.closeAll"
                   (click)="runTabMenu('closeAll')"
                 >
+                  <span nz-icon nzType="close-circle" class="tab-context-icon" aria-hidden="true"></span>
                   {{ appService.t('tabs.closeAll') }}
                 </button>
               </div>
@@ -452,7 +456,9 @@ const TABS_KEY = 'cube.angular.tabs';
         box-shadow: var(--shadow-pop);
       }
       .tab-context-item {
-        display: block;
+        display: flex;
+        align-items: center;
+        gap: 8px;
         width: 100%;
         padding: 7px 12px;
         border: 0;
@@ -463,6 +469,11 @@ const TABS_KEY = 'cube.angular.tabs';
         text-align: start;
         white-space: nowrap;
         cursor: pointer;
+      }
+      .tab-context-icon {
+        flex: none;
+        color: currentColor;
+        font-size: 14px;
       }
       .tab-context-item:hover:not(:disabled),
       .tab-context-item:focus-visible {
