@@ -289,6 +289,9 @@ html.rtl .header-right {
   white-space: nowrap;
   vertical-align: bottom;
 }
+.cell-ellipsis--wide {
+  max-width: 100%;
+}
 .cell-tag {
   display: inline-block;
   padding: 0 6px;

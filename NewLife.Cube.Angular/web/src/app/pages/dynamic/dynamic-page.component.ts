@@ -552,7 +552,7 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                             {{ expandedKeys.has(rowId(row)) ? '▾' : '▸' }}
                           </button>
                         }
-                        <app-table-cell [field]="field" [row]="row" (linkClick)="onFieldLink(field, row, $event)"></app-table-cell>
+                        <app-table-cell [field]="field" [row]="row" [auditDetail]="logRoleOf(field) === 'detail'" (linkClick)="onFieldLink(field, row, $event)"></app-table-cell>
                       </span>
                     } @else if (canToggleEnable(field)) {
                       <nz-switch nzSize="small" [ngModel]="enableValue(row)" [nzLoading]="isEnableSaving(row)"
@@ -570,7 +570,7 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
                         </span>
                       }
                     } @else {
-                      <app-table-cell [field]="field" [row]="row" (linkClick)="onFieldLink(field, row, $event)"></app-table-cell>
+                      <app-table-cell [field]="field" [row]="row" [auditDetail]="logRoleOf(field) === 'detail'" (linkClick)="onFieldLink(field, row, $event)"></app-table-cell>
                     }
                   </td>
                 }
@@ -865,15 +865,25 @@ function detectSpecialPage(path: string): 'cronjob' | 'widget' | '' {
       .log-conclusion {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
+        gap: 5px;
+        padding: 2px 11px 2px 8px;
+        border: 1px solid transparent;
+        border-radius: 999px;
         font-weight: 600;
+        font-size: 12px;
+        line-height: 20px;
         white-space: nowrap;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
       }
       .log-conclusion--pass {
-        color: var(--success, #388e3c);
+        color: #047857;
+        border-color: #a7f3d0;
+        background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
       }
       .log-conclusion--fail {
-        color: var(--danger);
+        color: #b91c1c;
+        border-color: #fecaca;
+        background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
       }
       @media (max-width: 640px) {
         .keyword-input {

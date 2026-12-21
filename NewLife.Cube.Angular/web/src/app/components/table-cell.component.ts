@@ -84,7 +84,7 @@ import { TranslatePipe } from '../utils/translate.pipe';
         }
       }
       @case ('html') {
-        <span class="cell-ellipsis" [nz-tooltip]="text" [innerHTML]="html"></span>
+        <span class="cell-ellipsis" [class.cell-ellipsis--wide]="auditDetail" [nz-tooltip]="text" [innerHTML]="html"></span>
       }
       @case ('markdown') {
         <span class="cell-ellipsis ai-md" [nz-tooltip]="text" [innerHTML]="html"></span>
@@ -121,6 +121,8 @@ import { TranslatePipe } from '../utils/translate.pipe';
 export class TableCellComponent {
   @Input() field!: DataField;
   @Input() row: Record<string, unknown> = {};
+  /** 审计日志详情列：按列宽铺开，不再受普通摘要 240px 上限约束 */
+  @Input() auditDetail = false;
   @Output() linkClick = new EventEmitter<Event>();
 
   constructor(
