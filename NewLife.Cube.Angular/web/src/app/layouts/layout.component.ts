@@ -659,11 +659,13 @@ export class LayoutComponent implements OnInit, OnDestroy {
     this.bootError = '';
     if (this.userService.isLoggedIn()) {
       this.startRealtime();
+      void this.appService.fetchSkinSetting();
       return;
     }
     this.userService.fetchUserInfo().then(() => {
       if (this.userService.isLoggedIn()) {
         void this.userService.fetchMenus();
+        void this.appService.fetchSkinSetting();
         this.startRealtime();
       } else this.redirectToLogin();
     }).catch((error) => {

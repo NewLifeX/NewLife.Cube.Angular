@@ -7,8 +7,10 @@ import { DirtyStateService } from './dirty-state.service';
 import { applyDocumentLanguage } from '../utils/i18n';
 import { loadLanguage, saveLanguage } from '../utils/auth';
 import { DENSITY_STORAGE_KEY, parseDensity, type DisplayDensity } from '../utils/density';
+import { THEME_KEY, fetchSiteDefaultTheme, loadDarkMode } from '../utils/theme';
 
-const THEME_KEY = 'cube.angular.theme';
+export { loadDarkMode } from '../utils/theme';
+
 const LAYOUT_KEY = 'cube.angular.layout';
 const DARK_LINK_ID = 'cube-dark-theme';
 const DARK_CSS = 'ng-zorro-antd.dark.min.css';
@@ -21,18 +23,6 @@ function storage(): Storage | null {
     return typeof window !== 'undefined' ? window.localStorage : null;
   } catch {
     return null;
-  }
-}
-
-/** 读取主题偏好；缺省跟随系统 */
-export function loadDarkMode(): boolean {
-  try {
-    const saved = storage()?.getItem(THEME_KEY);
-    if (saved === 'dark') return true;
-    if (saved === 'light') return false;
-    return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-  } catch {
-    return false;
   }
 }
 
@@ -54,6 +44,7 @@ export class AppService {
   private _siteConfig = signal<SiteConfig | null>(null);
   private _layout = signal<LayoutMode>(loadLayoutMode());
   private _density = signal<DisplayDensity>(parseDensity(storage()?.getItem(DENSITY_STORAGE_KEY)));
+  private _skinSettingLoaded = false;
 
   readonly collapsed = this._collapsed.asReadonly();
   readonly darkMode = this._darkMode.asReadonly();
@@ -104,12 +95,14 @@ export class AppService {
     this.setDarkMode(!this._darkMode());
   }
 
-  setDarkMode(dark: boolean) {
+  setDarkMode(dark: boolean, persist = true) {
     this._darkMode.set(dark);
-    try {
-      storage()?.setItem(THEME_KEY, dark ? 'dark' : 'light');
-    } catch {
-      /* 隐私模式忽略 */
+    if (persist) {
+      try {
+        storage()?.setItem(THEME_KEY, dark ? 'dark' : 'light');
+      } catch {
+        /* 隐私模式忽略 */
+      }
     }
     this.applyDarkMode(dark);
   }
@@ -161,6 +154,19 @@ export class AppService {
     } catch {
       /* 站点配置加载失败不阻塞页面 */
     }
+  }
+
+  /**
+   * 读取 Angular 皮肤专属设置，仅在用户未主动保存主题偏好时应用站点默认明暗主题。
+   * 站点默认值不写入本地存储；读取失败沿用浏览器偏好，不阻塞页面。
+   */
+  async fetchSkinSetting() {
+    if (this._skinSettingLoaded) return;
+    this._skinSettingLoaded = true;
+    await fetchSiteDefaultTheme(
+      () => this.api.api.client.get<unknown>('/api/Admin/Angular'),
+      dark => this.setDarkMode(dark, false),
+    );
   }
 
   private applyDarkMode(dark: boolean) {
